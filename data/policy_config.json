@@ -1,0 +1,31 @@
+{
+ "version": 1,
+ "active": "weighted_v1",
+ "policies": {
+  "rule_baseline": {
+   "label": "规则基线：纯薄弱度排序（只用 w₁）",
+   "weights": {
+    "weak": 1.0,
+    "access": 0.0,
+    "ready": 0.0,
+    "retry": 0.0,
+    "novel": 0.0
+   }
+  },
+  "weighted_v1": {
+   "label": "单层可解释加权 v1",
+   "weights": {
+    "weak": 0.3,
+    "access": 0.25,
+    "ready": 0.2,
+    "retry": 0.15,
+    "novel": 0.1
+   }
+  }
+ },
+ "buckets": {
+  "default": "weighted_v1",
+  "by_student_prefix": {}
+ },
+ "rollouts": []
+}

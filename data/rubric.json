@@ -1,0 +1,665 @@
+{
+  "_comment": "C语言评分维度库（数据资产）。教师可直接增删维度/改权重/改检测方式，保存后重启后端即生效。字段：id/name/category/target_type/kp_ids/weight/detect/description",
+  "version": "1.0",
+  "category_labels": {
+    "correctness": "正确性",
+    "io": "输入输出",
+    "syntax_semantics": "语法语义",
+    "c_specific": "C语言特有",
+    "structure": "结构",
+    "quality": "代码质量",
+    "expression": "简答题表述"
+  },
+  "detect_labels": {
+    "static": "静态分析",
+    "dynamic": "动态评测",
+    "llm": "LLM语义判分",
+    "rule": "规则判定"
+  },
+  "dimensions": [
+    {
+      "id": "D001",
+      "name": "可编译性",
+      "category": "correctness",
+      "target_type": "programming",
+      "kp_ids": [
+        2
+      ],
+      "weight": 0.3,
+      "detect": "static",
+      "description": "程序能否通过编译（有无致命语法错误导致无法编译）"
+    },
+    {
+      "id": "D002",
+      "name": "语法正确性",
+      "category": "correctness",
+      "target_type": "programming",
+      "kp_ids": [
+        2
+      ],
+      "weight": 0.4,
+      "detect": "static",
+      "description": "语句/声明是否符合 C 语法（分号、括号配对、关键字拼写等）"
+    },
+    {
+      "id": "D003",
+      "name": "逻辑正确性",
+      "category": "correctness",
+      "target_type": "programming",
+      "kp_ids": [
+        23
+      ],
+      "weight": 2.0,
+      "detect": "dynamic",
+      "description": "程序逻辑是否实现了题意要求的功能（本期由静态+LLM 兜底判定）"
+    },
+    {
+      "id": "D004",
+      "name": "算法选择合理性",
+      "category": "correctness",
+      "target_type": "programming",
+      "kp_ids": [
+        40
+      ],
+      "weight": 0.8,
+      "detect": "llm",
+      "description": "所选算法是否契合题意、是否过度复杂或低效"
+    },
+    {
+      "id": "D005",
+      "name": "边界条件处理",
+      "category": "correctness",
+      "target_type": "programming",
+      "kp_ids": [
+        23
+      ],
+      "weight": 1.2,
+      "detect": "static",
+      "description": "循环边界、数组端点、临界值处理是否正确"
+    },
+    {
+      "id": "D006",
+      "name": "空/极端输入处理",
+      "category": "correctness",
+      "target_type": "programming",
+      "kp_ids": [
+        20
+      ],
+      "weight": 0.8,
+      "detect": "dynamic",
+      "description": "对空输入、极值、非法输入是否有合理处理"
+    },
+    {
+      "id": "D007",
+      "name": "递归终止条件",
+      "category": "correctness",
+      "target_type": "programming",
+      "kp_ids": [
+        33
+      ],
+      "weight": 0.9,
+      "detect": "static",
+      "description": "递归是否有正确且可达的基例，避免无限递归"
+    },
+    {
+      "id": "D008",
+      "name": "输入格式匹配",
+      "category": "io",
+      "target_type": "programming",
+      "kp_ids": [
+        20
+      ],
+      "weight": 0.9,
+      "detect": "dynamic",
+      "description": "scanf/gets 读取方式与题目输入约定是否一致（格式串、地址符 &）"
+    },
+    {
+      "id": "D009",
+      "name": "输出格式匹配",
+      "category": "io",
+      "target_type": "programming",
+      "kp_ids": [
+        19
+      ],
+      "weight": 0.9,
+      "detect": "dynamic",
+      "description": "printf 输出内容与格式是否与题目要求一致"
+    },
+    {
+      "id": "D010",
+      "name": "输出精度与分隔符",
+      "category": "io",
+      "target_type": "programming",
+      "kp_ids": [
+        19
+      ],
+      "weight": 0.7,
+      "detect": "static",
+      "description": "浮点精度、换行、空格、字段宽度等细节是否符合要求"
+    },
+    {
+      "id": "D011",
+      "name": "变量声明与初始化",
+      "category": "syntax_semantics",
+      "target_type": "programming",
+      "kp_ids": [
+        5
+      ],
+      "weight": 0.9,
+      "detect": "static",
+      "description": "变量是否先声明后使用、使用前是否初始化"
+    },
+    {
+      "id": "D012",
+      "name": "数据类型选择",
+      "category": "syntax_semantics",
+      "target_type": "programming",
+      "kp_ids": [
+        4,
+        6,
+        7,
+        8
+      ],
+      "weight": 0.7,
+      "detect": "llm",
+      "description": "为数据选择合适类型（int/float/double/char 等）"
+    },
+    {
+      "id": "D013",
+      "name": "类型转换正确性",
+      "category": "syntax_semantics",
+      "target_type": "programming",
+      "kp_ids": [
+        9
+      ],
+      "weight": 0.7,
+      "detect": "static",
+      "description": "隐式/显式类型转换是否符合预期，避免精度丢失或截断"
+    },
+    {
+      "id": "D014",
+      "name": "运算符优先级",
+      "category": "syntax_semantics",
+      "target_type": "programming",
+      "kp_ids": [
+        18
+      ],
+      "weight": 0.7,
+      "detect": "llm",
+      "description": "复合表达式中优先级/结合性是否正确，必要时加括号"
+    },
+    {
+      "id": "D015",
+      "name": "变量作用域",
+      "category": "syntax_semantics",
+      "target_type": "programming",
+      "kp_ids": [
+        34
+      ],
+      "weight": 0.6,
+      "detect": "static",
+      "description": "局部/全局变量作用域使用是否恰当，避免遮蔽与误用"
+    },
+    {
+      "id": "D016",
+      "name": "表达式求值正确",
+      "category": "syntax_semantics",
+      "target_type": "programming",
+      "kp_ids": [
+        12
+      ],
+      "weight": 0.7,
+      "detect": "static",
+      "description": "算术/关系/逻辑表达式的书写与求值语义是否正确"
+    },
+    {
+      "id": "D017",
+      "name": "指针声明与初始化",
+      "category": "c_specific",
+      "target_type": "programming",
+      "kp_ids": [
+        42
+      ],
+      "weight": 0.9,
+      "detect": "static",
+      "description": "指针声明形式是否正确、是否初始化（避免未初始化指针）"
+    },
+    {
+      "id": "D018",
+      "name": "指针解引用正确",
+      "category": "c_specific",
+      "target_type": "programming",
+      "kp_ids": [
+        43
+      ],
+      "weight": 0.9,
+      "detect": "llm",
+      "description": "* 解引用与 & 取地址的使用是否正确"
+    },
+    {
+      "id": "D019",
+      "name": "指针与数组关系",
+      "category": "c_specific",
+      "target_type": "programming",
+      "kp_ids": [
+        44
+      ],
+      "weight": 0.8,
+      "detect": "llm",
+      "description": "指针访问数组元素的方式（下标/指针偏移）是否正确"
+    },
+    {
+      "id": "D020",
+      "name": "数组越界风险",
+      "category": "c_specific",
+      "target_type": "programming",
+      "kp_ids": [
+        36
+      ],
+      "weight": 1.3,
+      "detect": "static",
+      "description": "下标是否可能越界（如 i<=n 访问 a[n]、负下标）"
+    },
+    {
+      "id": "D021",
+      "name": "字符串结束符",
+      "category": "c_specific",
+      "target_type": "programming",
+      "kp_ids": [
+        50
+      ],
+      "weight": 1.1,
+      "detect": "static",
+      "description": "字符串是否正确以 '\\0' 结尾、手工构造字符串是否补结束符"
+    },
+    {
+      "id": "D022",
+      "name": "字符串处理函数使用",
+      "category": "c_specific",
+      "target_type": "programming",
+      "kp_ids": [
+        52
+      ],
+      "weight": 0.8,
+      "detect": "static",
+      "description": "strcpy/strlen/strcmp/strcat 等使用是否正确（参数、返回值）"
+    },
+    {
+      "id": "D023",
+      "name": "动态内存分配",
+      "category": "c_specific",
+      "target_type": "programming",
+      "kp_ids": [
+        48
+      ],
+      "weight": 0.8,
+      "detect": "static",
+      "description": "malloc/calloc 使用是否正确、是否检查返回值"
+    },
+    {
+      "id": "D024",
+      "name": "内存释放配对",
+      "category": "c_specific",
+      "target_type": "programming",
+      "kp_ids": [
+        48
+      ],
+      "weight": 0.9,
+      "detect": "static",
+      "description": "malloc 与 free 是否配对，避免内存泄漏/重复释放"
+    },
+    {
+      "id": "D025",
+      "name": "缓冲区安全",
+      "category": "c_specific",
+      "target_type": "programming",
+      "kp_ids": [
+        20,
+        51
+      ],
+      "weight": 1.2,
+      "detect": "static",
+      "description": "是否使用不安全的 gets、scanf 是否限制宽度（缓冲区溢出风险）"
+    },
+    {
+      "id": "D026",
+      "name": "参数传递方式",
+      "category": "c_specific",
+      "target_type": "programming",
+      "kp_ids": [
+        31,
+        45
+      ],
+      "weight": 0.8,
+      "detect": "llm",
+      "description": "值传递/指针传递选择是否正确，需回写时是否传地址"
+    },
+    {
+      "id": "D027",
+      "name": "数组名作实参",
+      "category": "c_specific",
+      "target_type": "programming",
+      "kp_ids": [
+        39
+      ],
+      "weight": 0.7,
+      "detect": "llm",
+      "description": "数组名作为函数实参传递首地址的语义理解是否正确"
+    },
+    {
+      "id": "D028",
+      "name": "野指针/空指针",
+      "category": "c_specific",
+      "target_type": "programming",
+      "kp_ids": [
+        43
+      ],
+      "weight": 0.9,
+      "detect": "llm",
+      "description": "是否规避野指针、解引用前是否判空"
+    },
+    {
+      "id": "D029",
+      "name": "函数封装合理性",
+      "category": "structure",
+      "target_type": "programming",
+      "kp_ids": [
+        30
+      ],
+      "weight": 0.7,
+      "detect": "llm",
+      "description": "功能是否合理封装为函数，单一职责"
+    },
+    {
+      "id": "D030",
+      "name": "返回值设计",
+      "category": "structure",
+      "target_type": "programming",
+      "kp_ids": [
+        31
+      ],
+      "weight": 0.7,
+      "detect": "static",
+      "description": "函数返回值类型与 return 语句是否匹配、是否有遗漏返回"
+    },
+    {
+      "id": "D031",
+      "name": "宏定义正确性",
+      "category": "structure",
+      "target_type": "programming",
+      "kp_ids": [
+        63
+      ],
+      "weight": 0.6,
+      "detect": "static",
+      "description": "宏定义/宏替换是否正确使用（含括号保护）"
+    },
+    {
+      "id": "D032",
+      "name": "头文件包含",
+      "category": "structure",
+      "target_type": "programming",
+      "kp_ids": [
+        63
+      ],
+      "weight": 0.7,
+      "detect": "static",
+      "description": "是否正确 #include 所需头文件（stdio/string/stdlib 等）"
+    },
+    {
+      "id": "D033",
+      "name": "循环结构正确性",
+      "category": "structure",
+      "target_type": "programming",
+      "kp_ids": [
+        25,
+        27
+      ],
+      "weight": 1.0,
+      "detect": "static",
+      "description": "循环类型选择、循环变量更新、循环条件是否正确"
+    },
+    {
+      "id": "D034",
+      "name": "分支结构完整性",
+      "category": "structure",
+      "target_type": "programming",
+      "kp_ids": [
+        23,
+        24
+      ],
+      "weight": 0.8,
+      "detect": "static",
+      "description": "if-else/switch 分支是否完整覆盖，else/switch 配对正确"
+    },
+    {
+      "id": "D035",
+      "name": "模块化程度",
+      "category": "structure",
+      "target_type": "programming",
+      "kp_ids": [
+        30,
+        35
+      ],
+      "weight": 0.6,
+      "detect": "llm",
+      "description": "程序是否过度堆砌在 main 中、缺乏模块划分"
+    },
+    {
+      "id": "D036",
+      "name": "break/continue 使用",
+      "category": "structure",
+      "target_type": "programming",
+      "kp_ids": [
+        28
+      ],
+      "weight": 0.6,
+      "detect": "static",
+      "description": "break/continue 使用是否正确（尤其 switch 穿透）"
+    },
+    {
+      "id": "D037",
+      "name": "代码缩进风格",
+      "category": "quality",
+      "target_type": "programming",
+      "kp_ids": [
+        2
+      ],
+      "weight": 0.2,
+      "detect": "static",
+      "description": "缩进是否一致、层次清晰"
+    },
+    {
+      "id": "D038",
+      "name": "变量命名规范",
+      "category": "quality",
+      "target_type": "programming",
+      "kp_ids": [
+        3
+      ],
+      "weight": 0.2,
+      "detect": "static",
+      "description": "标识符命名是否见名知意、符合规范"
+    },
+    {
+      "id": "D039",
+      "name": "注释质量",
+      "category": "quality",
+      "target_type": "programming",
+      "kp_ids": [
+        2
+      ],
+      "weight": 0.2,
+      "detect": "llm",
+      "description": "关键逻辑是否有恰当注释"
+    },
+    {
+      "id": "D040",
+      "name": "算法复杂度",
+      "category": "quality",
+      "target_type": "programming",
+      "kp_ids": [
+        40
+      ],
+      "weight": 0.3,
+      "detect": "llm",
+      "description": "时间/空间复杂度是否合理，有无明显低效"
+    },
+    {
+      "id": "D041",
+      "name": "代码可读性",
+      "category": "quality",
+      "target_type": "programming",
+      "kp_ids": [
+        2
+      ],
+      "weight": 0.25,
+      "detect": "llm",
+      "description": "整体可读性（结构、命名、注释综合）"
+    },
+    {
+      "id": "D042",
+      "name": "魔法数字",
+      "category": "quality",
+      "target_type": "programming",
+      "kp_ids": [
+        5
+      ],
+      "weight": 0.2,
+      "detect": "static",
+      "description": "是否滥用字面常量，建议用宏/常量命名"
+    },
+    {
+      "id": "D043",
+      "name": "代码健壮性",
+      "category": "quality",
+      "target_type": "programming",
+      "kp_ids": [
+        23
+      ],
+      "weight": 0.9,
+      "detect": "llm",
+      "description": "对异常输入/边界是否有防御性处理"
+    },
+    {
+      "id": "D101",
+      "name": "概念表述准确性",
+      "category": "expression",
+      "target_type": "short_answer",
+      "kp_ids": [],
+      "weight": 1.0,
+      "detect": "llm",
+      "description": "对概念的定义/解释是否准确，有无知识性错误"
+    },
+    {
+      "id": "D102",
+      "name": "关键术语使用",
+      "category": "expression",
+      "target_type": "short_answer",
+      "kp_ids": [],
+      "weight": 0.9,
+      "detect": "llm",
+      "description": "是否使用了题目要求的关键术语/关键字"
+    },
+    {
+      "id": "D103",
+      "name": "逻辑完整性",
+      "category": "expression",
+      "target_type": "short_answer",
+      "kp_ids": [],
+      "weight": 0.9,
+      "detect": "llm",
+      "description": "论述逻辑是否完整、自洽"
+    },
+    {
+      "id": "D104",
+      "name": "步骤完整性",
+      "category": "expression",
+      "target_type": "short_answer",
+      "kp_ids": [],
+      "weight": 0.9,
+      "detect": "llm",
+      "description": "解题/说明步骤是否完整，有无跳步"
+    },
+    {
+      "id": "D105",
+      "name": "反例/边界说明",
+      "category": "expression",
+      "target_type": "short_answer",
+      "kp_ids": [],
+      "weight": 0.7,
+      "detect": "llm",
+      "description": "是否指出例外、边界或适用条件"
+    },
+    {
+      "id": "D106",
+      "name": "表达清晰度",
+      "category": "expression",
+      "target_type": "short_answer",
+      "kp_ids": [],
+      "weight": 0.6,
+      "detect": "llm",
+      "description": "表述是否清晰、条理分明"
+    },
+    {
+      "id": "D107",
+      "name": "术语规范性",
+      "category": "expression",
+      "target_type": "short_answer",
+      "kp_ids": [],
+      "weight": 0.6,
+      "detect": "llm",
+      "description": "专业术语书写是否规范"
+    },
+    {
+      "id": "D108",
+      "name": "答非所问检测",
+      "category": "expression",
+      "target_type": "short_answer",
+      "kp_ids": [],
+      "weight": 0.9,
+      "detect": "llm",
+      "description": "回答是否切题，有无答非所问"
+    },
+    {
+      "id": "D109",
+      "name": "要点覆盖度",
+      "category": "expression",
+      "target_type": "short_answer",
+      "kp_ids": [],
+      "weight": 0.9,
+      "detect": "llm",
+      "description": "参考答案要点的覆盖比例"
+    },
+    {
+      "id": "D110",
+      "name": "举例恰当性",
+      "category": "expression",
+      "target_type": "short_answer",
+      "kp_ids": [],
+      "weight": 0.5,
+      "detect": "llm",
+      "description": "所举例子是否恰当、有助于说明"
+    },
+    {
+      "id": "D111",
+      "name": "结论正确性",
+      "category": "expression",
+      "target_type": "short_answer",
+      "kp_ids": [],
+      "weight": 0.9,
+      "detect": "llm",
+      "description": "最终结论是否正确"
+    },
+    {
+      "id": "D112",
+      "name": "篇幅合理性",
+      "category": "expression",
+      "target_type": "short_answer",
+      "kp_ids": [],
+      "weight": 0.4,
+      "detect": "rule",
+      "description": "回答篇幅是否与分值相称（过短/留白判定）"
+    }
+  ]
+}

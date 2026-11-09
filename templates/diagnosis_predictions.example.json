@@ -1,0 +1,8 @@
+{
+  "model_version": "填写被评估模型或统计诊断版本",
+  "evidence_version": "填写作答证据版本",
+  "generated_at": "填写预测时间",
+  "predictions": {
+    "填写脱敏学生ID": {"1": null}
+  }
+}

@@ -1,0 +1,62 @@
+# Local credentials and private tutoring / scanned-paper records
+.env
+.env.*
+!.env.example
+data/tutor_model_config.json*
+data/tutor_sessions/
+data/scans/
+data/runtime-logs/
+tmp/
+__pycache__/
+.pytest_cache/
+
+# Local execution, private student records and generated artifacts
+test_path/
+.pytest-session-run/
+.trae/
+.workbuddy/
+*.log
+*.pth
+*.pth.bak
+model/training_report.json
+*.xlsx
+*.bak.*
+data/users.json
+data/students.json
+data/grade_records.json
+data/progress_data.json
+data/homework.json
+data/exam_sessions.json
+data/review_queue.json
+data/remediation_tasks.json
+data/exposure_log.jsonl
+data/paper_results/
+data/grade_reports/
+data/tutor_videos/
+data/diagnosis_versions/
+data/diagnosis_active.json
+data/diagnosis_pending.json
+data/*.json.tmp
+data/diagnosis_work/
+data/archive/
+local_avatar_runtime/.venv/
+local_avatar_runtime/models/
+local_avatar_runtime/cache/
+local_avatar_runtime/output/
+
+# Runtime graph state and measured output do not belong to source control.
+data/kg_state.json
+data/replay_eval_report.json
+data/replay_eval_report.md
+# Preserve historical scripts locally, version their inventory and documentation only.
+tools/legacy_debug/*
+!tools/legacy_debug/README.md
+!tools/legacy_debug/manifest.json
+
+# Local review exclusions
+data/exam_papers/
+data/item_master.json
+*.docx
+*.zip
+frontend/assets/teacher-portrait.jpg
+frontend/assets/teacher-person-alpha.*

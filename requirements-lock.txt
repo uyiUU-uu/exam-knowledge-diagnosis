@@ -1,0 +1,49 @@
+# requirements-lock.txt - 精确锁定版本（pip freeze 当前环境相关包）
+# 生成时间：2025-09-28
+# 用途：演示/部署环境精确复现，开发环境请用 requirements.txt
+# 安装：pip install -r requirements-lock.txt
+# 注意：torch 的 CUDA 版本需按硬件单独安装（如 pip install torch==2.13.0+cu132 -f https://download.pytorch.org/whl/cu132/torch_stable.html）
+
+# 核心依赖
+torch==2.13.0
+numpy==2.3.5
+pandas==3.0.5
+fastapi==0.141.1
+uvicorn==0.52.4
+python-multipart==0.0.32
+openpyxl==3.1.5
+python-dotenv==1.1.0
+Pillow==12.0.0
+reportlab==4.5.1
+pypdfium2==5.13.0
+opencv-python-headless==4.14.0.94
+qrcode==8.2
+
+# 测试依赖
+pytest==9.1.1
+tinycss2==1.5.1
+webencodings==0.6.1
+
+# 可选依赖
+requests==2.32.5
+
+# 传递依赖（FastAPI/Starlette/Pydantic 生态）
+starlette==1.6.0
+pydantic==2.11.7
+pydantic_core==2.33.2
+pydantic_settings==2.10.1
+typing_extensions==4.14.1
+annotated-types==0.7.0
+anyio==4.10.0
+sniffio==1.3.1
+httpcore==1.0.7
+httpx==0.28.1
+h11==0.14.0
+idna==3.10
+urllib3==2.4.0
+charset-normalizer==3.4.2
+certifi==2025.8.3
+email-validator==2.2.0
+pyyaml==6.0.2
+click==8.1.8
+colorama==0.4.6

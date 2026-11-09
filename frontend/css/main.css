@@ -1,0 +1,807 @@
+:root {
+            --primary: #1a237e;
+            --primary-light: #283593;
+            --primary-soft: #e8eaf6;
+            --bg: #f0f2f5;
+            --card-shadow: 0 2px 8px rgba(0,0,0,0.06);
+            --card-shadow-hover: 0 6px 20px rgba(26,35,126,0.10);
+            --danger: #d32f2f;
+            --success: #2e7d32;
+            --warn: #f9a825;
+            --text-secondary: #888;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Microsoft YaHei', sans-serif; background: var(--bg); color: #333; }
+
+        /* 顶部导航 */
+        .header {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            color: white; padding: 20px 40px;
+            display: flex; justify-content: space-between; align-items: center;
+            box-shadow: 0 2px 12px rgba(26,35,126,0.2);
+        }
+        .header h1 { font-size: 22px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+        .header .subtitle { font-size: 14px; opacity: 0.8; margin-top: 4px; }
+        .nav-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+        .nav-tab {
+            padding: 8px 20px; border-radius: 8px; cursor: pointer;
+            color: white; opacity: 0.7; transition: all 0.3s; font-size: 14px;
+            display: flex; align-items: center;
+            /* Tab 数量多时不挤压折行，且不参与 flex 收缩 */
+            white-space: nowrap; flex: none;
+            background: transparent; border: none; font-family: inherit;
+        }
+        .nav-tab.active { background: rgba(255,255,255,0.2); opacity: 1; }
+        .nav-tab[aria-selected="true"] { font-weight: 600; }
+        .nav-tab:hover { opacity: 1; }
+        .nav-tab:focus-visible { outline: 2px solid #fff; outline-offset: 2px; opacity: 1; }
+
+        /* 内容区 */
+        .container { max-width: 1400px; margin: 20px auto; padding: 0 20px; }
+        .card {
+            background: white; border-radius: 12px; padding: 24px;
+            box-shadow: var(--card-shadow); margin-bottom: 20px;
+            transition: box-shadow 0.3s, transform 0.2s;
+        }
+        .card:hover { box-shadow: var(--card-shadow-hover); }
+        .card-title { font-size: 16px; font-weight: 600; margin-bottom: 16px; color: var(--primary); display: flex; align-items: center; gap: 8px; }
+
+        /* 统计卡片 */
+        .stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 20px; }
+        .stat-card {
+            background: white; border-radius: 12px; padding: 20px;
+            box-shadow: var(--card-shadow); text-align: center;
+            transition: box-shadow 0.3s, transform 0.2s;
+        }
+        .stat-card:hover { box-shadow: var(--card-shadow-hover); transform: translateY(-2px); }
+        .stat-value { font-size: 32px; font-weight: 700; color: var(--primary); }
+        .stat-label { font-size: 13px; color: var(--text-secondary); margin-top: 4px; }
+        .stat-card.weak .stat-value { color: var(--danger); }
+        .stat-card.strong .stat-value { color: var(--success); }
+
+        /* 图表区 */
+        .chart-row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .chart-box { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+        .chart-container { width: 100%; height: 350px; }
+        .heatmap-legend { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #666; margin-bottom: 12px; }
+        .heatmap-legend span { display: inline-block; width: 14px; height: 14px; border-radius: 3px; }
+
+        /* 图谱详情 / 图谱管理（动态编辑） */
+        .chip {
+            display: inline-block; padding: 3px 10px; margin: 3px 6px 3px 0;
+            background: #eef2fb; border-radius: 12px; font-size: 12px; color: #1a237e;
+        }
+        .edit-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+        .edit-block {
+            background: #f8f9fe; border: 1px solid #e3e8f5; border-radius: 10px;
+            padding: 14px; font-size: 13px;
+        }
+        .edit-title { font-weight: 600; color: var(--primary); margin-bottom: 10px; font-size: 14px; }
+        .edit-block select, .edit-block input[type="text"], .edit-block input[type="number"] {
+            width: 100%; padding: 7px 10px; margin-bottom: 8px; box-sizing: border-box;
+            border: 1px solid #ddd; border-radius: 8px; font-size: 13px; outline: none;
+        }
+        .edit-block select[multiple] { height: 110px; }
+        .edit-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+        .edit-row label { font-size: 12px; color: #666; white-space: nowrap; }
+        .arrow { color: #999; font-weight: 700; }
+        .btn-primary, .btn-danger {
+            width: 100%; padding: 8px 0; border: none; border-radius: 8px;
+            color: #fff; cursor: pointer; font-size: 13px; margin-top: 4px;
+        }
+        .btn-primary { background: #1a237e; }
+        .btn-primary:hover { background: #283593; }
+        .btn-danger { background: #d32f2f; }
+        .btn-danger:hover { background: #b71c1c; }
+        .progress-wrap { margin-top: 12px; font-size: 13px; color: #333; }
+        .progress-bar-bg { height: 8px; background: #e3e8f5; border-radius: 6px; overflow: hidden; margin: 6px 0; }
+        .progress-bar-fill { height: 100%; background: linear-gradient(90deg,#3949ab,#5c6bc0); width: 0%; transition: width .4s; }
+        .detail-hint { font-size: 12px; color: #888; margin-top: 6px; }
+
+        /* 学生选择器 */
+        .selector-row { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; }
+        .selector-row select {
+            padding: 8px 16px; border: 1px solid #ddd; border-radius: 8px;
+            font-size: 14px; outline: none; cursor: pointer;
+        }
+        .selector-row button {
+            padding: 8px 24px; background: #1a237e; color: white;
+            border: none; border-radius: 8px; cursor: pointer; font-size: 14px;
+        }
+        .selector-row button:hover { background: #283593; }
+
+        /* 知识点列表 */
+        .kp-list { max-height: 400px; overflow-y: auto; }
+        .kp-item {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 12px 16px; border-bottom: 1px solid #f0f0f0; border-radius: 8px;
+        }
+        .kp-item:hover { background: #f5f5f5; }
+        .kp-name { font-size: 14px; }
+        .kp-chapter { font-size: 12px; color: #888; }
+        .mastery-bar {
+            width: 120px; height: 8px; background: #e0e0e0; border-radius: 4px; overflow: hidden;
+        }
+        .mastery-fill { height: 100%; border-radius: 4px; transition: width 0.5s; }
+        .mastery-text { font-size: 14px; font-weight: 600; min-width: 50px; text-align: right; }
+        .mastery-ci { font-size: 11px; color: #aaa; text-align: right; min-width: 78px; }
+        .mastery-ci.warn { color: #f57c00; }
+        .why-btn {
+            border: 1px solid #9fa8da; background: #e8eaf6; color: #283593;
+            border-radius: 20px; font-size: 12px; padding: 4px 12px; cursor: pointer; white-space: nowrap;
+        }
+        .why-btn:hover { background: #c5cae9; }
+        .explain-box {
+            margin: 12px 0 4px; padding: 14px 16px; border-left: 4px solid #1a237e;
+            background: #e8eaf6; border-radius: 8px; font-size: 14px; line-height: 1.8; color: #1a237e;
+        }
+        .explain-box .explain-title { font-weight: 700; font-size: 15px; }
+        .explain-box .explain-note { font-size: 12px; color: #888; margin-top: 6px; }
+        .explain-box .close-x { float: right; cursor: pointer; color: #7986cb; font-size: 16px; line-height: 1; }
+
+        /* 上传区 */
+        .upload-area {
+            border: 2px dashed #ccc; border-radius: 12px; padding: 40px;
+            text-align: center; cursor: pointer; transition: all 0.3s;
+        }
+        .upload-area:hover { border-color: #1a237e; background: #f5f5ff; }
+        .upload-area p { color: #888; margin-top: 8px; font-size: 14px; }
+
+        /* 推荐卡片 */
+        .recommend-card {
+            background: #fff; border: 1px solid #e0e0e0; border-radius: 12px;
+            padding: 20px; margin-bottom: 16px;
+        }
+        .recommend-card h4 { color: #d32f2f; margin-bottom: 12px; }
+        .prereq-tag {
+            display: inline-block; padding: 4px 12px; background: #e3f2fd;
+            border-radius: 4px; font-size: 13px; margin-right: 8px; color: #1565c0;
+        }
+
+        /* ====== 处方笺 ====== */
+        .rx-sheet {
+            background: #fff; border: 1px solid #e3e8f5; border-radius: 12px;
+            box-shadow: var(--card-shadow); overflow: hidden; margin-bottom: 20px;
+        }
+        .rx-sheet-head {
+            padding: 20px 24px 16px; border-bottom: 1px solid #eef0f7;
+            display: flex; align-items: center; justify-content: space-between; gap: 16px;
+        }
+        .rx-stamp {
+            width: 44px; height: 44px; border: 2.5px solid #d32f2f; color: #d32f2f;
+            border-radius: 5px; display: flex; align-items: center; justify-content: center;
+            font-weight: 700; font-size: 17px; transform: rotate(-6deg);
+            box-shadow: inset 0 0 0 1px rgba(211,47,47,.25), inset 0 0 5px rgba(211,47,47,.18);
+            flex-shrink: 0;
+        }
+        .rx-title { font-size: 18px; font-weight: 600; color: #1a237e; }
+        .rx-sub { font-size: 12px; color: #888; margin-top: 2px; }
+        .rx-body { padding: 0 24px; }
+        .rx-section { padding: 18px 0; border-bottom: 1px dashed #e0e4f0; }
+        .rx-section:last-child { border-bottom: none; }
+        .rx-label {
+            font-size: 12px; color: #888; letter-spacing: 2px; margin-bottom: 12px;
+            text-transform: uppercase;
+        }
+        .rx-dx-item { padding: 12px 0; border-bottom: 1px dashed #eef0f7; }
+        .rx-dx-item:last-child { border-bottom: none; }
+        .rx-dx-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+        .rx-kp-name { font-size: 15px; font-weight: 600; color: #333; }
+        .rx-mastery { font-size: 15px; font-weight: 700; }
+        .rx-dx-chapter { font-size: 12px; color: #888; margin-top: 2px; }
+        .rx-errs { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+        .rx-err {
+            font-size: 12px; padding: 3px 10px; border-radius: 12px;
+            background: #ffebee; color: #c62828; font-weight: 500;
+        }
+        .rx-pracs { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+        .rx-prac {
+            font-size: 12px; padding: 3px 10px; border-radius: 6px;
+            background: #e3f2fd; color: #1565c0; cursor: default;
+        }
+        .rx-dx-note { font-size: 12.5px; color: #666; margin-top: 8px; }
+        .rx-stage { margin-bottom: 14px; }
+        .rx-stage-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+        .rx-stage-num {
+            width: 24px; height: 24px; border-radius: 50%; background: #1a237e; color: #fff;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 13px; font-weight: 700; flex-shrink: 0;
+        }
+        .rx-stage-title { font-size: 14px; font-weight: 600; color: #333; }
+        .rx-stage-days {
+            margin-left: auto; font-size: 12px; background: #e8eaf6; color: #3949ab;
+            padding: 2px 10px; border-radius: 10px;
+        }
+        .rx-stage-item {
+            padding: 10px 14px; border: 1px solid #eef0f7; border-radius: 8px;
+            margin-bottom: 8px; background: #fafbff;
+        }
+        .rx-stage-kp { font-size: 14px; font-weight: 600; color: #333; }
+        .rx-role {
+            font-size: 11px; padding: 1px 8px; border-radius: 8px;
+            background: #ffebee; color: #c62828;
+        }
+        .rx-foot {
+            padding: 14px 24px; border-top: 1px solid #eef0f7;
+            background: #fafbff; font-size: 13px; color: #666;
+        }
+
+        /* ==========================================================================
+           处方笺 v2 · 薄弱知识点「一眼定位」
+           --------------------------------------------------------------------------
+           设计意图：把"哪些知识点薄弱"从一列百分比数字，重塑为三层信息：
+             ① 分布带  —— 一眼看全局规模（几个重度、几个中度）
+             ② 分级分组卡 —— 决定先补哪个（重度 → 中度 → 轻度）
+             ③ 刻度尺  —— 看差多少（判定线直接画在掌握度条上，不再是隐藏规则）
+           约束：仅作用于 .rx-pad 作用域。自主练习的「智能推荐练习」复用 .rx-sheet /
+                .rx-dx-item，故一律不在此处改动它们的既有观感。
+           可访问性：分档一律"颜色 + 文字 + 符号"三重编码，绝不靠颜色单独表意；
+                    正文对比度 ≥4.5:1；所有动效在 reduce 偏好下关闭。
+           ========================================================================== */
+        .rx-pad {
+            --rx-paper: #fdfbf6;      /* 纸底：暖白，把"处方笺"与普通白卡片区分开 */
+            --rx-ink: #26241f;        /* 墨 */
+            --rx-ink-2: #5f5b52;      /* 次级墨，正文对比度约 6.3:1 */
+            --rx-ink-3: #6f6a5e;      /* 三级墨，仅用于 ≥12px 的辅助说明 */
+            --rx-rule: #e7e1d4;       /* 发丝分隔线 */
+            --rx-sev3: #a81f17;       /* 重度薄弱 · 朱砂 */
+            --rx-sev2: #96540a;       /* 中度薄弱 · 赭石 */
+            --rx-sev1: #6b5f11;       /* 轻度薄弱 · 秋麦 */
+            --rx-met: #2f6b46;        /* 达标 · 苔绿 */
+            --rx-root: #1a237e;       /* 根源前置 · 沿用项目靛青主色 */
+            background-color: var(--rx-paper);
+            /* 纸纹：极低对比度的横向纤维，只做氛围，不参与信息表达 */
+            background-image: repeating-linear-gradient(0deg,
+                rgba(38, 36, 31, .022) 0 1px, transparent 1px 4px);
+            border-color: var(--rx-rule);
+        }
+        .rx-pad .rx-title { color: var(--rx-ink); }
+        .rx-pad .rx-sub { color: var(--rx-ink-2); }
+        .rx-pad .rx-label { color: var(--rx-ink-3); }
+        .rx-pad .rx-sheet-head { border-bottom-color: var(--rx-rule); }
+        .rx-pad .rx-section { border-bottom-color: var(--rx-rule); }
+        .rx-pad .rx-foot {
+            background: #f8f5ec; border-top-color: var(--rx-rule); color: var(--rx-ink-2);
+        }
+        .rx-pad .rx-stamp { border-color: #b3261e; color: #b3261e; }
+
+        /* ---------- ① 优先补：把"先看哪条"直接抬到最上面 ---------- */
+        .rx-first {
+            display: flex; align-items: center; gap: 11px; flex-wrap: wrap;
+            padding: 11px 14px; margin-bottom: 13px;
+            background: #fff; border: 1px solid var(--rx-rule);
+            border-left: 4px solid var(--rx-sev3); border-radius: 9px;
+            box-shadow: 0 2px 8px rgba(38, 36, 31, .05);
+        }
+        .rx-first-k { font-size: 15px; font-weight: 700; color: var(--rx-ink); line-height: 1.35; }
+        .rx-first-t { font-size: 11.5px; color: var(--rx-ink-3); margin-top: 2px; }
+
+        /* ---------- ② 分布带：段宽 ∝ 该档知识点数量 ---------- */
+        .rx-gauge-row {
+            display: flex; align-items: stretch; gap: 16px; flex-wrap: wrap;
+            margin-bottom: 9px;
+        }
+        /* 限宽：段宽仍按数量成比例，但整体不做成三条横幅，避免压过真正的知识点卡片 */
+        .rx-gauge { display: flex; gap: 3px; flex: 1 1 auto; max-width: 560px; min-width: 220px; }
+        .rx-gauge-seg {
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            gap: 1px; min-width: 64px; min-height: 44px; padding: 5px 9px; border-radius: 7px;
+            color: #fff; font-size: 11px; line-height: 1.15; text-align: center;
+        }
+        .rx-gauge-seg b { font-size: 16px; font-variant-numeric: tabular-nums; }
+        .rx-gauge-seg i { font-style: normal; letter-spacing: .6px; opacity: .93; }
+        .rx-gauge-seg.sev3 { background: var(--rx-sev3); }
+        .rx-gauge-seg.sev2 { background: var(--rx-sev2); }
+        .rx-gauge-seg.sev1 { background: var(--rx-sev1); }
+        .rx-gauge-total {
+            display: flex; flex-direction: column; justify-content: center; gap: 1px;
+            font-size: 12px; color: var(--rx-ink-2); line-height: 1.35;
+        }
+        .rx-gauge-total b { font-size: 19px; color: var(--rx-ink); font-variant-numeric: tabular-nums; }
+        .rx-gauge-total i { font-style: normal; font-size: 11.5px; color: var(--rx-ink-3); }
+
+        /* 判定口径：把阈值来源写在明面上，避免"68% 为什么算薄弱"这种疑问 */
+        .rx-rubric {
+            display: flex; flex-wrap: wrap; gap: 5px 14px; align-items: center;
+            font-size: 12px; color: var(--rx-ink-2); line-height: 1.6;
+        }
+        .rx-rubric b { color: var(--rx-ink); }
+        .rx-rubric .rx-src { color: var(--rx-ink-3); font-size: 11.5px; }
+
+        /* ---------- ③ 分级分组 ---------- */
+        .rx-tier { margin-bottom: 17px; }
+        .rx-tier-head {
+            display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+            margin-bottom: 9px; color: var(--rx-ink);
+        }
+        .rx-tier-head::before {
+            content: ''; width: 9px; height: 9px; border-radius: 2px;
+            background: currentColor; transform: translateY(-1px); flex-shrink: 0;
+        }
+        .rx-tier.sev3 .rx-tier-head { color: var(--rx-sev3); }
+        .rx-tier.sev2 .rx-tier-head { color: var(--rx-sev2); }
+        .rx-tier.sev1 .rx-tier-head { color: var(--rx-sev1); }
+        .rx-tier-name { font-size: 13.5px; font-weight: 700; letter-spacing: .5px; color: inherit; }
+        .rx-tier-hint { font-size: 11.5px; color: var(--rx-ink-3); }
+        .rx-tier-count {
+            margin-left: auto; font-size: 11.5px; color: var(--rx-ink-2);
+            background: #fff; border: 1px solid var(--rx-rule);
+            border-radius: 20px; padding: 1px 9px;
+        }
+
+        /* ---------- 诊断卡片：严重度越高，左侧色条越重、底色越暖 ---------- */
+        .rx-pad .rx-dx-item {
+            position: relative; background: #fff;
+            border: 1px solid var(--rx-rule); border-left: 4px solid var(--rx-rule);
+            border-radius: 9px; padding: 12px 14px 13px; margin-bottom: 10px;
+            transition: transform 160ms ease-out, box-shadow 160ms ease-out;
+        }
+        /* 覆盖旧规则的虚线底边（分档卡用的是完整边框） */
+        .rx-pad .rx-dx-item:last-child { border-bottom: 1px solid var(--rx-rule); }
+        .rx-pad .rx-dx-item.sev3 { border-left-color: var(--rx-sev3); background: #fefaf9; }
+        .rx-pad .rx-dx-item.sev2 { border-left-color: var(--rx-sev2); }
+        .rx-pad .rx-dx-item.sev1 { border-left-color: var(--rx-sev1); padding: 10px 14px; }
+        .rx-pad .rx-dx-item:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(38, 36, 31, .10); }
+        .rx-pad .rx-dx-item:focus-visible { outline: 2px solid var(--rx-root); outline-offset: 2px; }
+        .rx-pad .rx-dx-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .rx-pad .rx-kp-name { font-size: 15.5px; font-weight: 700; color: var(--rx-ink); }
+        .rx-pad .rx-dx-item.sev1 .rx-kp-name { font-size: 14px; font-weight: 600; }
+        .rx-pad .rx-mastery {
+            font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums;
+        }
+        .rx-pad .rx-dx-chapter { font-size: 12px; color: var(--rx-ink-3); margin-top: 3px; flex-basis: 100%; }
+
+        /* 严重度徽章：颜色 + 文字 + 符号三重编码 */
+        .rx-sev {
+            display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
+            font-size: 11px; font-weight: 700; letter-spacing: .5px; color: #fff;
+            padding: 2.5px 9px; border-radius: 20px;
+        }
+        .rx-sev .sym { font-size: 8px; letter-spacing: 1px; }
+        .rx-sev.sev3 { background: var(--rx-sev3); }
+        .rx-sev.sev2 { background: var(--rx-sev2); }
+        .rx-sev.sev1 { background: var(--rx-sev1); }
+        /* 根源前置：靛青，与项目知识图谱主色一致；它改变的是"先修顺序"而非严重度 */
+        .rx-root-tag {
+            display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
+            font-size: 11px; font-weight: 600; color: var(--rx-root);
+            background: #eaecf8; border: 1px solid #ccd1ee;
+            padding: 2px 9px; border-radius: 20px;
+        }
+
+        /* ---------- ④ 刻度尺：判定线画在条上 ---------- */
+        .rx-ruler {
+            position: relative; height: 12px; margin: 15px 0 0;
+            background: #f0ece0; border: 1px solid var(--rx-rule); border-radius: 3px;
+        }
+        .rx-pad .rx-dx-item.sev1 .rx-ruler { height: 9px; margin-top: 13px; }
+        .rx-ruler-fill {
+            position: absolute; left: 1px; top: 1px; bottom: 1px; border-radius: 2px;
+            background: currentColor; opacity: .88;
+            transition: width 640ms cubic-bezier(.16, 1, .3, 1);
+        }
+        .rx-pad .rx-dx-item.sev3 .rx-ruler-fill { color: var(--rx-sev3); }
+        .rx-pad .rx-dx-item.sev2 .rx-ruler-fill { color: var(--rx-sev2); }
+        .rx-pad .rx-dx-item.sev1 .rx-ruler-fill { color: var(--rx-sev1); }
+        .rx-ruler-line {
+            position: absolute; top: -5px; bottom: -5px; width: 0;
+            border-left: 2px dashed var(--rx-root);
+        }
+        .rx-ruler-line i {
+            position: absolute; left: 50%; top: -15px; transform: translateX(-50%);
+            font-style: normal; font-size: 10px; font-weight: 600; white-space: nowrap;
+            color: var(--rx-root); background: var(--rx-paper); padding: 0 3px;
+        }
+        .rx-ruler-avg {
+            position: absolute; top: -3px; bottom: -3px; width: 2px;
+            background: var(--rx-ink-3);
+        }
+        .rx-ruler-cap {
+            display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline;
+            margin-top: 5px; font-size: 12px; color: var(--rx-ink-2);
+            font-variant-numeric: tabular-nums;
+        }
+        .rx-ruler-cap b { color: var(--rx-ink); font-size: 13.5px; }
+        .rx-ruler-gap { font-weight: 600; color: var(--rx-ink); }
+
+        /* ---------- ⑤ 达标：不占卡片，只留一条汇总 ---------- */
+        .rx-met {
+            display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+            padding: 9px 13px; margin-top: 2px;
+            border: 1px dashed var(--rx-rule); border-radius: 9px;
+            background: #f4f7f2; font-size: 12.5px; color: var(--rx-met);
+        }
+        .rx-met b { font-size: 14px; font-variant-numeric: tabular-nums; }
+        .rx-met .rx-met-note { color: var(--rx-ink-3); font-size: 11.5px; }
+
+        /* ---------- 注释条（口径 / 待复核提示） ---------- */
+        .rx-note {
+            margin-top: 11px; padding: 9px 13px; border-radius: 8px;
+            background: #f8f5ec; border: 1px solid var(--rx-rule);
+            font-size: 12px; color: var(--rx-ink-2); line-height: 1.65;
+        }
+        /* 处方 R 里的角色标签：根源前置用靛青、薄弱环节用赭石，语义分明不靠红色一刀切 */
+        .rx-pad .rx-stage-m { font-size: 11.5px; color: var(--rx-ink-3); margin-left: 7px; }
+        .rx-pad .rx-role[data-kind="root"] { background: #eaecf8; color: var(--rx-root); }
+        .rx-pad .rx-role[data-kind="weak"] { background: #fbf0e4; color: var(--rx-sev2); }
+
+        /* ---------- 入场：一次编排好的错峰上浮（组间隔 80ms） ---------- */
+        @keyframes rxRise {
+            from { opacity: 0; transform: translateY(12px); }
+            to   { opacity: 1; transform: none; }
+        }
+        .rx-pad .rx-first,
+        .rx-pad .rx-gauge,
+        .rx-pad .rx-tier,
+        .rx-pad .rx-met { animation: rxRise 420ms cubic-bezier(.16, 1, .3, 1) both; }
+        @media (prefers-reduced-motion: reduce) {
+            .rx-pad .rx-first, .rx-pad .rx-gauge,
+            .rx-pad .rx-tier, .rx-pad .rx-met { animation: none; }
+            .rx-ruler-fill { transition: none; }
+            .rx-pad .rx-dx-item { transition: none; }
+            .rx-pad .rx-dx-item:hover { transform: none; }
+        }
+
+        /* ==========================================================================
+           学习推荐 v3 · 学习补丁卡（2026-09-19）
+           --------------------------------------------------------------------------
+           动机：旧版推荐给的是「错因名 + 一句陈述」（如「指针加减步长错 / p+1 不是加
+                1 字节」），是教科书目录的写法——读完记不住，也不知道下一步干什么。
+           改法：每个知识点发一张「补丁卡」，固定槽位，顺序就是阅读顺序：
+                📖 人话（生活类比） → 🔑 口诀（可背） → ⚠️ 考场坑（具体到动作）
+                → ❌✅ 代码对照（按需展开） → 🎯 真实真题（按需展开） → ▶ 现在就练
+           默认只展开「记得住」的三行，长内容折起来，扫读不累。
+           约束：仍只作用于 .rx-pad 作用域，不碰其它模块。
+           ========================================================================== */
+
+        /* ---------- 用法说明：三步走 ---------- */
+        .rx-howto {
+            display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px;
+            padding: 9px 13px; margin-bottom: 12px;
+            background: #f8f5ec; border: 1px solid var(--rx-rule); border-radius: 8px;
+            font-size: 12.5px; color: var(--rx-ink-2); line-height: 1.6;
+        }
+        .rx-howto .rx-howto-t { font-weight: 700; color: var(--rx-ink); }
+        .rx-howto ol {
+            margin: 0; padding-left: 18px; display: flex; flex-wrap: wrap;
+            gap: 3px 16px; list-style: decimal;
+        }
+
+        /* ---------- 速记条：今天只要背这三句 ---------- */
+        .rx-cheat {
+            padding: 12px 14px; margin-bottom: 16px; background: #fff;
+            border: 1px solid var(--rx-rule); border-left: 4px solid var(--rx-root);
+            border-radius: 9px; box-shadow: 0 2px 8px rgba(38, 36, 31, .05);
+        }
+        .rx-cheat-h { font-size: 13.5px; font-weight: 700; color: var(--rx-ink); }
+        .rx-cheat-h i { font-style: normal; font-weight: 400; font-size: 11.5px; color: var(--rx-ink-3); }
+        .rx-cheat ol {
+            margin: 9px 0 0; padding: 0; list-style: none;
+            display: flex; flex-direction: column; gap: 7px;
+        }
+        .rx-cheat li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 9px; }
+        .rx-cheat .rx-cheat-no {
+            width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0;
+            background: var(--rx-root); color: #fff; font-size: 11px; font-weight: 700;
+            display: inline-flex; align-items: center; justify-content: center;
+            transform: translateY(1px);
+        }
+        .rx-cheat .rx-cheat-kp { font-size: 13px; font-weight: 600; color: var(--rx-ink); }
+        .rx-cheat .rx-cheat-mn { font-size: 13px; color: var(--rx-ink-2); }
+        .rx-cheat .rx-cheat-mn b { color: var(--rx-ink); font-size: 13.5px; }
+        .rx-cheat-f { margin-top: 9px; font-size: 11.5px; color: var(--rx-ink-3); }
+
+        /* ---------- 阶段头：为什么排这儿 / 本步验收 ---------- */
+        .rx-pad .rx-stage-head { flex-wrap: wrap; margin-bottom: 6px; }
+        .rx-pad .rx-stage-title { font-size: 15px; }
+        .rx-stage-why,
+        .rx-stage-goal {
+            font-size: 12.5px; color: var(--rx-ink-2); line-height: 1.65;
+            margin: 0 0 3px; padding-left: 34px;
+        }
+        .rx-stage-why::before { content: '为什么排这儿 · '; font-weight: 600; color: var(--rx-ink-3); }
+        .rx-stage-goal { color: var(--rx-ink); }
+        .rx-stage-goal::before { content: '本步验收 · '; font-weight: 600; color: var(--rx-ink-3); }
+        .rx-pad .rx-stage { margin-bottom: 20px; }
+
+        /* ---------- 补丁卡 ---------- */
+        .rx-kit {
+            position: relative; background: #fff;
+            border: 1px solid var(--rx-rule); border-left: 4px solid var(--rx-rule);
+            border-radius: 9px; padding: 11px 13px 12px; margin-bottom: 10px;
+            transition: transform 160ms ease-out, box-shadow 160ms ease-out;
+        }
+        .rx-kit:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(38, 36, 31, .10); }
+        .rx-kit[data-kind="root"] { border-left-color: var(--rx-root); background: #fcfcff; }
+        .rx-kit[data-kind="weak"] { border-left-color: var(--rx-sev2); }
+        .rx-kit-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .rx-kit-kp { font-size: 15px; font-weight: 700; color: var(--rx-ink); }
+        .rx-kit-m {
+            margin-left: auto; font-size: 12px; color: var(--rx-ink-3);
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* 📖 人话：生活类比，说清"这东西到底干什么" */
+        .rx-say {
+            margin: 8px 0 0; font-size: 13px; color: var(--rx-ink-2); line-height: 1.7;
+        }
+        .rx-say::before { content: '📖 '; }
+        .rx-say b { color: var(--rx-ink); }
+
+        /* 🔑 口诀：全卡最醒目的一块，因为它是唯一要求"背下来"的东西 */
+        .rx-mnem {
+            margin: 8px 0 0; padding: 7px 11px; border-radius: 7px;
+            background: #fdf6e3; border: 1px dashed #e0cf9f;
+            font-size: 15px; font-weight: 700; color: var(--rx-ink); line-height: 1.5;
+        }
+        .rx-mnem::before { content: '🔑 '; font-size: 13px; }
+
+        /* ⚠️ 考场坑：具体到"哪一步会栽"，不是概念复述 */
+        .rx-trap {
+            margin: 8px 0 0; font-size: 12.5px; color: var(--rx-ink-2); line-height: 1.7;
+        }
+        .rx-trap::before { content: '⚠ '; }
+
+        /* ---------- 折叠区：长内容按需展开，默认不占视线 ---------- */
+        .rx-fold-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+        .rx-fold > summary {
+            list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+            font-size: 12px; font-weight: 600; color: var(--rx-root);
+            background: #eaecf8; border: 1px solid #ccd1ee;
+            border-radius: 20px; padding: 3px 11px; transition: background 140ms;
+        }
+        .rx-fold > summary::-webkit-details-marker { display: none; }
+        .rx-fold > summary::after { content: '▾'; font-size: 10px; }
+        .rx-fold[open] > summary { background: var(--rx-root); border-color: var(--rx-root); color: #fff; }
+        .rx-fold[open] > summary::after { content: '▴'; }
+        .rx-fold > summary:focus-visible { outline: 2px solid var(--rx-root); outline-offset: 2px; }
+
+        /* ❌✅ 代码对照：左红右绿，色条之外一律带文字标注 */
+        .rx-demo { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+        .rx-demo-row { border-radius: 7px; padding: 7px 10px; border-left: 3px solid; }
+        .rx-demo-row.bad { background: #fdf0ee; border-left-color: #b3261e; }
+        .rx-demo-row.good { background: #f1f7f2; border-left-color: var(--rx-met); }
+        .rx-demo-tag { font-size: 11.5px; font-weight: 700; display: block; }
+        .rx-demo-row.bad .rx-demo-tag { color: #9c1f18; }
+        .rx-demo-row.good .rx-demo-tag { color: var(--rx-met); }
+        .rx-demo-row pre {
+            margin: 4px 0 0; font-family: Consolas, Monaco, "Courier New", monospace;
+            font-size: 12.5px; line-height: 1.6; color: var(--rx-ink);
+            white-space: pre-wrap; word-break: break-word;
+        }
+        .rx-demo-note { margin: 7px 0 0; font-size: 12px; color: var(--rx-ink-3); line-height: 1.65; }
+
+        /* 🎯 真题：题库原文照搬，可逐字核对 */
+        .rx-exam {
+            margin-top: 8px; padding: 9px 11px; border-radius: 7px;
+            background: #f8f5ec; border: 1px solid var(--rx-rule);
+        }
+        .rx-exam-tag { font-size: 11px; color: var(--rx-ink-3); margin-bottom: 5px; }
+        .rx-exam-stem { font-size: 13px; color: var(--rx-ink); line-height: 1.65; white-space: pre-wrap; }
+        .rx-exam-opts {
+            margin: 6px 0 0; padding: 0 0 0 2px; list-style: none;
+            display: flex; flex-wrap: wrap; gap: 3px 14px;
+            font-size: 12.5px; color: var(--rx-ink-2);
+        }
+        .rx-exam-an {
+            margin-top: 7px; padding-top: 6px; border-top: 1px dashed var(--rx-rule);
+            font-size: 12.5px; color: var(--rx-ink-2); line-height: 1.7;
+        }
+        .rx-exam-an::before { content: '解析 · '; font-weight: 600; color: var(--rx-ink-3); }
+
+        /* 常见错法：旧版的错因标签保留在这里，不与口诀抢视线 */
+        .rx-kiterr { margin-top: 9px; font-size: 11.5px; color: var(--rx-ink-3); }
+        .rx-pad .rx-kit .rx-pracs { margin-top: 9px; }
+        .rx-do-t {
+            display: inline-block; font-size: 11.5px; font-weight: 700;
+            color: var(--rx-ink-3); margin-right: 2px;
+        }
+        .rx-pad .rx-prac.rx-link {
+            cursor: pointer; border: 1px solid #c5d4ef; background: #eef3fc;
+            transition: background 140ms, border-color 140ms;
+        }
+        .rx-pad .rx-prac.rx-link:hover { background: #dde8fa; border-color: #9db6e0; }
+        .rx-pad .rx-prac.rx-link:focus-visible { outline: 2px solid var(--rx-root); outline-offset: 2px; }
+        .rx-pad .rx-prac.rx-prac-start {
+            background: var(--rx-root); border-color: var(--rx-root); color: #fff; font-weight: 600;
+        }
+        .rx-pad .rx-prac.rx-prac-start:hover { background: #2a35a0; border-color: #2a35a0; }
+
+        @media (max-width: 768px) {
+            .rx-stage-why, .rx-stage-goal { padding-left: 0; }
+            .rx-kit-kp { font-size: 14.5px; }
+            .rx-mnem { font-size: 14px; }
+        }
+
+        /* ====== 推荐练习（P2-7：推荐理由 + 难度阶梯可视化） ====== */
+        .rec-policy {
+            font-size: 12px; padding: 2px 10px; border-radius: 10px;
+            background: #e8eaf6; color: #3949ab; font-weight: 500;
+        }
+        .rec-sum {
+            font-size: 12.5px; color: #666; padding: 10px 0 4px;
+            display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center;
+        }
+        .rec-w {
+            font-size: 11.5px; color: #888;
+            background: #f7f8fd; border: 1px solid #eef0f7;
+            padding: 2px 8px; border-radius: 8px;
+        }
+        .rec-rank {
+            width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
+            background: #1a237e; color: #fff; font-size: 13px; font-weight: 700;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .rec-rank.top { background: #d32f2f; }
+        .rec-key {
+            font-family: Consolas, Monaco, monospace; font-size: 12px;
+            background: #f3f4f9; color: #555; padding: 2px 8px; border-radius: 5px;
+        }
+        .rec-reasons {
+            margin-top: 9px; font-size: 12.5px; color: #37474f;
+            background: #f5f7ff; border-left: 3px solid #5c6bc0;
+            padding: 8px 12px; border-radius: 0 6px 6px 0;
+        }
+        .rec-reasons .rec-r-title {
+            font-size: 11.5px; color: #5c6bc0; font-weight: 600;
+            letter-spacing: 1px; margin-bottom: 4px;
+        }
+        .rec-reasons ul { margin: 0; padding-left: 18px; }
+        .rec-reasons li { margin: 3px 0; line-height: 1.5; }
+        .rec-scores { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 9px; }
+        .rec-score { font-size: 11.5px; color: #666; display: flex; align-items: center; gap: 5px; }
+        .rec-score .sbar { width: 46px; height: 6px; border-radius: 3px; background: #eceff9; overflow: hidden; }
+        .rec-score .sbar > i { display: block; height: 100%; background: #5c6bc0; border-radius: 3px; }
+        .rec-score b { color: #3949ab; font-weight: 600; }
+
+        /* 难度阶梯：三段式，高亮"从这一档起步" */
+        .ladder { display: flex; margin-top: 10px; max-width: 460px; }
+        .ladder-step {
+            flex: 1; text-align: center; padding: 7px 4px; font-size: 12px;
+            border: 1px solid #e0e4f0; background: #fafbff; color: #999;
+            line-height: 1.35;
+        }
+        .ladder-step:first-child { border-radius: 8px 0 0 8px; }
+        .ladder-step:last-child { border-radius: 0 8px 8px 0; }
+        .ladder-step + .ladder-step { border-left: none; }
+        .ladder-step .lv { display: block; font-weight: 600; color: #777; }
+        .ladder-step .ct { font-size: 11px; }
+        .ladder-step.start { background: #e8eaf6; border-color: #9fa8da; }
+        .ladder-step.start .lv { color: #1a237e; }
+        .ladder-step.gap { background: #fff5f5; border-color: #ffcdd2; color: #c62828; }
+        .ladder-step.gap .lv { color: #c62828; }
+        .ladder-hint { font-size: 11.5px; color: #666; margin-top: 6px; }
+        .ladder-hint b { color: #3949ab; }
+        .rec-tools { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+
+        .section { display: none; }
+        .section.active { display: block; }
+
+        /* ====== 薄弱溯源 ====== */
+        .root-card {
+            background: #fff; border: 1px solid #ffcdd2; border-radius: 12px;
+            padding: 16px 20px; margin-bottom: 14px; transition: box-shadow 0.3s;
+        }
+        .root-card:hover { box-shadow: 0 4px 16px rgba(211,47,47,0.12); }
+        .root-header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+        .root-icon {
+            width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0;
+            background: #e53935; color: #fff; display: flex; align-items: center;
+            justify-content: center; font-size: 18px; font-weight: 700;
+        }
+        .root-name { font-size: 15px; font-weight: 600; color: #333; }
+        .root-chapter {
+            font-size: 12px; background: #ffebee; color: #c62828;
+            padding: 2px 8px; border-radius: 10px;
+        }
+        .root-impact {
+            font-size: 12px; background: #fff3e0; color: #e65100;
+            padding: 2px 10px; border-radius: 10px; font-weight: 600;
+        }
+        .root-mastery { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+        .root-mastery .mastery-bar { width: 90px; }
+        .root-toggle {
+            font-size: 13px; color: #1565c0; cursor: pointer; background: none;
+            border: none; padding: 4px 8px; border-radius: 6px;
+        }
+        .root-toggle:hover { background: #e3f2fd; }
+        .chain-box { display: none; margin-top: 12px; padding: 12px 14px; background: #fafafa; border-radius: 8px; }
+        .chain-box.open { display: block; }
+        .chain-title { font-size: 13px; color: #666; margin-bottom: 8px; }
+        .chain-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
+        .chain-node {
+            font-size: 12px; padding: 3px 10px; border-radius: 12px;
+            background: #ffebee; color: #c62828;
+        }
+        .chain-node.leaf { background: #fff3e0; color: #e65100; }
+        .chain-arrow { color: #bbb; font-size: 13px; }
+
+        /* 学习路径步骤条 */
+        .path-steps { display: flex; flex-wrap: wrap; gap: 0; margin-top: 8px; }
+        .path-step { display: flex; align-items: center; }
+        .step-node {
+            display: flex; flex-direction: column; align-items: center; gap: 6px;
+            width: 130px; text-align: center;
+        }
+        .step-circle {
+            width: 30px; height: 30px; border-radius: 50%; background: #1a237e;
+            color: #fff; font-weight: 700; display: flex; align-items: center;
+            justify-content: center; font-size: 14px;
+        }
+        .step-circle.root { background: #e53935; box-shadow: 0 0 0 4px #ffcdd2; }
+        .step-name { font-size: 13px; font-weight: 600; color: #333; line-height: 1.3; }
+        .step-meta { font-size: 11px; color: #888; }
+        .step-role {
+            font-size: 11px; padding: 1px 8px; border-radius: 8px;
+        }
+        .step-role.root { background: #ffebee; color: #c62828; }
+        .step-role.normal { background: #e8eaf6; color: #3949ab; }
+        .step-arrow { color: #bbb; font-size: 18px; margin: 0 4px; }
+        .path-empty { padding: 40px; text-align: center; color: #2e7d32; font-size: 15px; }
+        /* ====== 双端：角色切换 ====== */
+        .role-switch {
+            display: flex; gap: 4px; background: rgba(255,255,255,0.15);
+            border-radius: 8px; padding: 3px; margin-left: 16px;
+        }
+        .role-switch .role-btn {
+            padding: 6px 14px; border-radius: 6px; cursor: pointer;
+            font-size: 13px; color: white; opacity: 0.7; transition: all 0.2s;
+            background: transparent; border: none; font-family: inherit;
+        }
+        .role-switch .role-btn.active { background: white; color: var(--primary); opacity: 1; font-weight: 600; }
+        .role-switch .role-btn:focus-visible { outline: 2px solid #fff; outline-offset: 1px; opacity: 1; }
+
+        /* ====== 学生端：练习页 ====== */
+        .practice-toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+        .practice-toolbar select { padding: 8px 14px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; }
+        .q-card { background: #fff; border: 1px solid #e3e8f5; border-radius: 12px; padding: 24px; box-shadow: var(--card-shadow); }
+        .q-meta { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+        .q-badge { font-size: 12px; padding: 2px 10px; border-radius: 10px; background: #e8eaf6; color: #3949ab; }
+        .q-badge.diff-easy { background: #e8f5e9; color: #2e7d32; }
+        .q-badge.diff-mid { background: #fff8e1; color: #f9a825; }
+        .q-badge.diff-hard { background: #ffebee; color: #c62828; }
+        .q-stem {
+            font-size: 14px; line-height: 1.8; white-space: pre-wrap;
+            font-family: Consolas, 'Courier New', monospace;
+            background: #f8f9fe; padding: 14px 16px; border-radius: 8px; margin-bottom: 16px;
+        }
+        .q-opt {
+            display: flex; align-items: center; gap: 10px; padding: 12px 16px;
+            border: 1.5px solid #e0e0e0; border-radius: 8px; margin-bottom: 10px;
+            cursor: pointer; transition: all 0.15s; font-size: 14px;
+        }
+        .q-opt:hover { border-color: var(--primary-light); background: #f5f6ff; }
+        .q-opt.selected { border-color: var(--primary); background: #e8eaf6; }
+        .q-opt.correct { border-color: var(--success); background: #e8f5e9; }
+        .q-opt.wrong { border-color: var(--danger); background: #ffebee; }
+        .q-opt-letter {
+            width: 26px; height: 26px; border-radius: 50%; background: #eee;
+            display: flex; align-items: center; justify-content: center;
+            font-weight: 700; font-size: 13px; flex-shrink: 0;
+        }
+        .q-opt.selected .q-opt-letter { background: var(--primary); color: #fff; }
+        .q-opt.correct .q-opt-letter { background: var(--success); color: #fff; }
+        .q-opt.wrong .q-opt-letter { background: var(--danger); color: #fff; }
+        .q-result { margin-top: 16px; padding: 16px; border-radius: 8px; font-size: 14px; line-height: 1.7; }
+        .q-result.ok { background: #e8f5e9; border-left: 4px solid var(--success); }
+        .q-result.no { background: #ffebee; border-left: 4px solid var(--danger); }
+        .q-result b.tag { color: #c62828; }
+
+        /* ====== 学习进度图表 ====== */
+        .chart-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; }
+        @media (max-width: 1100px) { .chart-grid-3 { grid-template-columns: 1fr; } }
+        /* 窄屏 / Tab 较多时：标题区与导航改为上下堆叠，避免 nav-tabs 挤压变形 */
+        @media (max-width: 1400px) {
+            .header { flex-direction: column; align-items: stretch; gap: 14px; padding: 16px 20px; }
+            .nav-tabs { justify-content: flex-start; }
+        }
+
+        /* ====== 错题本 ====== */
+        .wb-item { background: #fff; border: 1px solid #ffcdd2; border-radius: 12px; padding: 16px 20px; margin-bottom: 14px; }
+        .wb-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .wb-err { font-size: 12px; padding: 2px 10px; border-radius: 10px; background: #ffebee; color: #c62828; font-weight: 500; }
+        .wb-time { font-size: 12px; color: #999; margin-left: auto; }
+        .wb-goto { font-size: 12px; color: #1565c0; cursor: pointer; }
+        .wb-goto:hover { text-decoration: underline; }
+        .rx-link { cursor: pointer; }
+        .rx-link:hover { background: #bbdefb; }

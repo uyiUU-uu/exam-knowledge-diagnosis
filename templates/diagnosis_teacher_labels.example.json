@@ -1,0 +1,9 @@
+{
+  "dataset_id": "填写真实独立测试集版本",
+  "dataset_role": "test",
+  "source": "填写教师标注或知识点专项测试来源",
+  "collected_at": "填写采集日期",
+  "labels": [
+    {"student_id": "填写脱敏学生ID", "kp_id": 1, "mastery": null}
+  ]
+}
