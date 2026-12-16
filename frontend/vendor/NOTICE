@@ -1,0 +1,14 @@
+Apache ECharts
+==============
+
+本目录下的 echarts.min.js 为 Apache ECharts 官方构建产物，按 Apache License 2.0 授权引用。
+
+Copyright The Apache Software Foundation
+Project home: https://echarts.apache.org/
+License:      Apache License, Version 2.0 (见同目录 LICENSE 文件)
+
+说明：
+1. 本软件（基于知识图谱的C语言考后薄弱知识点定位系统 V1.0）以未修改的原样文件形式
+   引用 echarts.min.js，仅通过 <script> 标签加载，未对其源码做任何修改或再分发改造。
+2. echarts.min.js 文件头部的 ASF 许可声明予以保留，未删除或遮盖。
+3. 该第三方库不属于本软件著作权登记的交存源程序范围。

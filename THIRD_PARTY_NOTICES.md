@@ -33,6 +33,9 @@
 | --- | --- | --- | --- |
 | Apache ECharts | 5.x（`frontend/vendor/echarts.min.js`） | Apache-2.0 | 掌握度雷达图、热力图、分布图表 |
 
+ECharts 许可全文见 `frontend/vendor/LICENSE`（Apache License 2.0），署名声明见
+`frontend/vendor/NOTICE`；引用方式为未修改的原样文件，文件头部 ASF 声明保留。
+
 ## 四、字体与图形资源
 
 | 资源 | 许可 | 用途 |
