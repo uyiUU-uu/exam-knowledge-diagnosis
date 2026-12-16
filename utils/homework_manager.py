@@ -206,8 +206,8 @@ class HomeworkManager:
         try:
             self._save()
         except Exception:
-            # Practice already written remains available for an idempotent retry,
-            # while the failed homework must still appear as pending in memory.
+            # 已写入的练习成绩保留，便于幂等重试；
+            # 失败的作业仍需在内存中显示为待完成。
             hw["submissions"] = previous_submissions
             raise
         return {"score": score, "total": total_q, "results": results}

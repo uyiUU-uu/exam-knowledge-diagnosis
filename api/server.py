@@ -7,7 +7,7 @@ FastAPI后端接口 - 重构版
 - grading.py: 自动批改/考试/复核/题库
 - exam.py: 考试会话/试卷/作业/自动组卷
 - training.py: 训练/上传/图谱重建
-- tutor.py: AI 智能讲解（原有）
+- scanning.py / paper_check.py: 纸质试卷扫描与答卷纠错
 """
 
 import sys
@@ -58,7 +58,6 @@ from grading.sanitizer import scan_submission
 from grading.regression import run_objective_regression
 from grading.dimension_mapper import collect_question_kps
 from data.exam_bank import get_exam_questions, exam_bank_stats
-from api.routers.tutor import router as tutor_router
 from api.routers.auth import router as auth_router
 from api.routers import kg, diagnosis, grading, exam, training, practice
 from utils.storage_config import storage_status
@@ -131,10 +130,8 @@ def load_state_dict_compat(net, model_path: str, num_students: int, device: str 
 def _init_app_state(app: FastAPI):
     """初始化应用状态：知识图谱 + 数据 + 模型"""
     global _current_job_id
-    # 切库前先暴露就绪状态。postgres 模式未完成迁移时拒绝启动，避免数据静默回落到 JSON。
+    # 单机 JSON 存储：启动阶段即确认存储模式，便于部署检查页读取。
     app.state.storage_status = storage_status()
-    if app.state.storage_status["mode"] == "postgres" and not app.state.storage_status["ready"]:
-        raise RuntimeError("PostgreSQL 存储未就绪：" + app.state.storage_status["message"])
     app.state.diagnosis_data_dir = DIAGNOSIS_DATA_DIR
     bundle = active_bundle(DIAGNOSIS_DATA_DIR)
 
@@ -200,16 +197,6 @@ def _init_app_state(app: FastAPI):
     # 5. 初始化其他组件
     grader = Grader()
 
-    # AI 讲解用 LLM
-    from grading.llm_client import LLMClient, LLMConfig
-    api_key = os.environ.get("TUTOR_LLM_API_KEY") or os.environ.get("GRADING_LLM_API_KEY")
-    base_url = os.environ.get("TUTOR_LLM_BASE_URL") or os.environ.get("GRADING_LLM_BASE_URL", "https://api.deepseek.com/v1")
-    model_name = os.environ.get("TUTOR_LLM_MODEL") or os.environ.get("GRADING_LLM_MODEL", "deepseek-chat")
-    if not api_key:
-        tutor_llm = LLMClient(LLMConfig(api_key=None))
-    else:
-        tutor_llm = LLMClient(LLMConfig(api_key=api_key, base_url=base_url, model=model_name))
-
     # 存入 app.state
     from utils.progress_tracker import tracker
     from utils.grade_store import grade_store
@@ -237,7 +224,7 @@ def _init_app_state(app: FastAPI):
         base_version = pending_value.get('_base_model_version')
         if base_version is None or base_version == app.state.model_metadata['version']:
             pending = DataProcessor.from_dict(pending_value)
-            # Existing IDs must keep their meaning while additional evidence awaits retraining.
+            # 既有编号的含义必须保持不变，同时等待重新训练吸收新证据。
             for name in ('student_map', 'question_map'):
                 active_map, pending_map = getattr(data_processor, name), getattr(pending, name)
                 if any(pending_map.get(key) != value for key, value in active_map.items()):
@@ -251,35 +238,17 @@ def _init_app_state(app: FastAPI):
         else:
             print('[启动] 忽略旧诊断版本遗留的待训练快照')
     app.state.grader = grader
-    app.state.tutor_kg = kg
-    app.state.tutor_llm = tutor_llm
-    # JSON 是安全默认值；postgres 模式使用同一组业务方法的仓储实现。
-    if app.state.storage_status["mode"] == "postgres":
-        from utils.postgres_grade_store import create_grade_store
-        from utils.postgres_exam_sessions import create_exam_session_store
-        from utils.postgres_progress_tracker import create_progress_tracker
-        from utils.postgres_homework_manager import create_homework_manager
-        from utils.postgres_review_queue import create_review_queue
-        app.state.grade_store = create_grade_store(os.environ["DATABASE_URL"])
-        app.state.exam_sessions = create_exam_session_store(os.environ["DATABASE_URL"])
-        app.state.tracker = create_progress_tracker(os.environ["DATABASE_URL"])
-        app.state.hw_manager = create_homework_manager(os.environ["DATABASE_URL"])
-        app.state.review_queue = create_review_queue(os.environ["DATABASE_URL"])
-        grader.review_backend = app.state.review_queue
-    else:
-        app.state.grade_store = grade_store
-        app.state.exam_sessions = exam_sessions
-        app.state.tracker = tracker
+    app.state.grade_store = grade_store
+    app.state.exam_sessions = exam_sessions
+    app.state.tracker = tracker
     app.state.item_master = item_master
     app.state.item_stats = item_stats
     app.state.exposure_log = exposure_log
     app.state.recommender = recommender
-    if app.state.storage_status["mode"] != "postgres":
-        app.state.review_queue = review_queue
+    app.state.review_queue = review_queue
     app.state.paper_bank = paper_bank
     app.state.exam_bank = exam_bank
-    if app.state.storage_status["mode"] != "postgres":
-        app.state.hw_manager = hw_manager
+    app.state.hw_manager = hw_manager
 
     # 后台训练相关
     app.state._train_lock = _train_lock
@@ -305,7 +274,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="C语言考后薄弱知识点诊断系统", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="基于知识图谱的考后薄弱知识点定位系统", version="1.0.0", lifespan=lifespan)
 
 _cors_origins = [origin.strip() for origin in os.environ.get(
     "CORS_ALLOW_ORIGINS", "http://127.0.0.1:8001,http://localhost:8001").split(",") if origin.strip()]
@@ -318,12 +287,21 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Serve frontend static files
+
+@app.middleware("http")
+async def revalidate_frontend_assets(request, call_next):
+    """前端静态资源每次回源校验，避免升级后浏览器继续使用旧脚本。"""
+    response = await call_next(request)
+    if request.url.path.startswith("/frontend"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
+# 挂载前端静态资源
 frontend_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "frontend")
 app.mount("/frontend", StaticFiles(directory=frontend_dir, html=True), name="frontend")
 
 # 注册路由
-app.include_router(tutor_router, prefix="/api/tutor")
 app.include_router(auth_router)
 app.include_router(kg.router)
 app.include_router(diagnosis.router)
@@ -341,7 +319,7 @@ app.include_router(integration.router)
 
 @app.get("/")
 def root():
-    return {"message": "C语言考后薄弱知识点诊断系统 API", "docs": "/docs"}
+    return {"message": "基于知识图谱的考后薄弱知识点定位系统 API", "docs": "/docs"}
 
 
 @app.get("/api/system/storage-status")

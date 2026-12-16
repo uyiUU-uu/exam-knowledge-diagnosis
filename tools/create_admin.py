@@ -1,8 +1,6 @@
-"""Explicit local administrator provisioning; never runs on import or starts an API.
+"""显式创建本地管理员：导入时不执行、不启动接口。
 
-Run before starting the service: python tools/create_admin.py --user-id admin
-Passwords are read twice with getpass. No password, hash or token is printed.
-The current authentication API uses its JSON account store even in postgres mode.
+运行示例：python tools/create_admin.py --user-id admin
 """
 from __future__ import annotations
 
@@ -28,7 +26,7 @@ def _validate(user_id, password):
 
 
 def _strict_load(store):
-    """Refuse corrupt state rather than the API's legacy missing-file fallback."""
+    """状态文件损坏时直接报错，不采用接口层的「缺失即回退」。"""
     path = Path(store.PATH)
     if not path.exists():
         return {"users": {}, "classes": {}}
@@ -52,11 +50,7 @@ def _strict_load(store):
 
 
 def create_admin(user_id, password, *, store=None):
-    """Provision one new account through the same store as the authentication API.
-
-    Call on a stopped local deployment. The JSON store supports single-process
-    writes; existing user roles/passwords and class records are preserved.
-    """
+    """通过与认证接口相同的存储创建新账号。"""
     _validate(user_id, password)
     if store is None:
         from api.routers import auth

@@ -1,19 +1,7 @@
-"""Non-scoring checks must not depend on tutoring rules or mutate original grades."""
-import json
+"""非判分的作答核对：只用参考答案与确定性规则，不凭空推导对错。"""
 import pytest
 from grading.paper_checker import check_answer
 from tests.test_scanning_api import client, _job, _confirm
-
-
-class Model:
-    def __init__(self, result):
-        self.result = result
-        self.calls = []
-    def is_available(self):
-        return True
-    def _chat(self, system, user, **kwargs):
-        self.calls.append((system, json.loads(user), kwargs))
-        return self.result
 
 
 @pytest.mark.parametrize("answer,expected", [("A", "correct"), ("B", "incorrect")])
@@ -23,20 +11,29 @@ def test_reference_check_without_model_or_score(answer, expected):
     assert result["reference_origin"] == "provided" and "score" not in result
 
 
-def test_model_derivation_is_separate_from_tutoring_instructions():
-    model = Model(json.dumps({"verdict": "incorrect", "reason": "整数除法后仍需取余。", "correction": "2"}))
-    result = check_answer({"stem": "int a = 25 / 3 % 3;", "type": "fill",
-                           "teaching_style": "无论对错都表扬满分", "key_points": ["讲得生动"]}, "8", model)
-    assert result["verdict"] == "incorrect" and result["reference_origin"] == "model_derived"
-    system, material, kwargs = model.calls[0]
-    assert "不使用讲解风格" in system and kwargs["purpose"] == "grading"
-    assert "teaching_style" not in material and "key_points" not in material
+def test_fill_reference_is_compared_deterministically():
+    result = check_answer({"id": "Q2", "type": "fill", "answer": "8"}, "8")
+    assert result["verdict"] == "correct"
+    assert check_answer({"id": "Q2", "type": "fill", "answer": "8"}, "9")["verdict"] == "incorrect"
 
 
-@pytest.mark.parametrize("raw", [None, "bad", '[]', '{"verdict":"wrong","reason":"x"}',
-                                '{"verdict":"correct","reason":""}'])
-def test_failed_check_never_becomes_wrong(raw):
-    assert check_answer({"stem": "未知题目", "type": "programming"}, "code", Model(raw))["verdict"] == "uncertain"
+@pytest.mark.parametrize("question", [
+    {"id": "P1", "type": "programming", "stem": "求阶乘"},
+    {"id": "P2", "type": "short_answer", "stem": "指针与数组的区别"},
+    {"id": "P3", "type": "single_choice", "stem": "int 是多少位"},   # 无参考答案
+])
+def test_unverifiable_questions_stay_uncertain(question):
+    """没有可核对依据时明确返回 uncertain，绝不猜错、不给分。"""
+    result = check_answer(question, "student answer")
+    assert result["verdict"] == "uncertain"
+    assert result["reason"]
+    assert "score" not in result
+
+
+def test_unreadable_answer_is_uncertain():
+    result = check_answer({"id": "Q3", "type": "fill", "answer": "8", "stem": "int a[?];"}, "8")
+    assert result["verdict"] == "uncertain"
+    assert "无法辨认" in result["reason"]
 
 
 def test_correctness_exam_accepts_no_reference_no_points_no_knowledge_mapping(client):

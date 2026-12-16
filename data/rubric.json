@@ -13,8 +13,8 @@
   "detect_labels": {
     "static": "静态分析",
     "dynamic": "动态评测",
-    "llm": "LLM语义判分",
-    "rule": "规则判定"
+    "rule": "规则判定",
+    "manual": "人工复核"
   },
   "dimensions": [
     {
@@ -51,7 +51,7 @@
       ],
       "weight": 2.0,
       "detect": "dynamic",
-      "description": "程序逻辑是否实现了题意要求的功能（本期由静态+LLM 兜底判定）"
+      "description": "程序逻辑是否实现了题意要求的功能（有沙箱用例时按用例通过率判定，否则转人工）"
     },
     {
       "id": "D004",
@@ -62,7 +62,7 @@
         40
       ],
       "weight": 0.8,
-      "detect": "llm",
+      "detect": "rule",
       "description": "所选算法是否契合题意、是否过度复杂或低效"
     },
     {
@@ -161,7 +161,7 @@
         8
       ],
       "weight": 0.7,
-      "detect": "llm",
+      "detect": "rule",
       "description": "为数据选择合适类型（int/float/double/char 等）"
     },
     {
@@ -185,7 +185,7 @@
         18
       ],
       "weight": 0.7,
-      "detect": "llm",
+      "detect": "rule",
       "description": "复合表达式中优先级/结合性是否正确，必要时加括号"
     },
     {
@@ -233,7 +233,7 @@
         43
       ],
       "weight": 0.9,
-      "detect": "llm",
+      "detect": "rule",
       "description": "* 解引用与 & 取地址的使用是否正确"
     },
     {
@@ -245,7 +245,7 @@
         44
       ],
       "weight": 0.8,
-      "detect": "llm",
+      "detect": "rule",
       "description": "指针访问数组元素的方式（下标/指针偏移）是否正确"
     },
     {
@@ -331,7 +331,7 @@
         45
       ],
       "weight": 0.8,
-      "detect": "llm",
+      "detect": "rule",
       "description": "值传递/指针传递选择是否正确，需回写时是否传地址"
     },
     {
@@ -343,7 +343,7 @@
         39
       ],
       "weight": 0.7,
-      "detect": "llm",
+      "detect": "rule",
       "description": "数组名作为函数实参传递首地址的语义理解是否正确"
     },
     {
@@ -355,7 +355,7 @@
         43
       ],
       "weight": 0.9,
-      "detect": "llm",
+      "detect": "rule",
       "description": "是否规避野指针、解引用前是否判空"
     },
     {
@@ -367,7 +367,7 @@
         30
       ],
       "weight": 0.7,
-      "detect": "llm",
+      "detect": "rule",
       "description": "功能是否合理封装为函数，单一职责"
     },
     {
@@ -442,7 +442,7 @@
         35
       ],
       "weight": 0.6,
-      "detect": "llm",
+      "detect": "rule",
       "description": "程序是否过度堆砌在 main 中、缺乏模块划分"
     },
     {
@@ -490,7 +490,7 @@
         2
       ],
       "weight": 0.2,
-      "detect": "llm",
+      "detect": "rule",
       "description": "关键逻辑是否有恰当注释"
     },
     {
@@ -502,7 +502,7 @@
         40
       ],
       "weight": 0.3,
-      "detect": "llm",
+      "detect": "rule",
       "description": "时间/空间复杂度是否合理，有无明显低效"
     },
     {
@@ -514,7 +514,7 @@
         2
       ],
       "weight": 0.25,
-      "detect": "llm",
+      "detect": "rule",
       "description": "整体可读性（结构、命名、注释综合）"
     },
     {
@@ -538,7 +538,7 @@
         23
       ],
       "weight": 0.9,
-      "detect": "llm",
+      "detect": "rule",
       "description": "对异常输入/边界是否有防御性处理"
     },
     {
@@ -548,7 +548,7 @@
       "target_type": "short_answer",
       "kp_ids": [],
       "weight": 1.0,
-      "detect": "llm",
+      "detect": "manual",
       "description": "对概念的定义/解释是否准确，有无知识性错误"
     },
     {
@@ -558,7 +558,7 @@
       "target_type": "short_answer",
       "kp_ids": [],
       "weight": 0.9,
-      "detect": "llm",
+      "detect": "rule",
       "description": "是否使用了题目要求的关键术语/关键字"
     },
     {
@@ -568,7 +568,7 @@
       "target_type": "short_answer",
       "kp_ids": [],
       "weight": 0.9,
-      "detect": "llm",
+      "detect": "manual",
       "description": "论述逻辑是否完整、自洽"
     },
     {
@@ -578,7 +578,7 @@
       "target_type": "short_answer",
       "kp_ids": [],
       "weight": 0.9,
-      "detect": "llm",
+      "detect": "manual",
       "description": "解题/说明步骤是否完整，有无跳步"
     },
     {
@@ -588,7 +588,7 @@
       "target_type": "short_answer",
       "kp_ids": [],
       "weight": 0.7,
-      "detect": "llm",
+      "detect": "manual",
       "description": "是否指出例外、边界或适用条件"
     },
     {
@@ -598,7 +598,7 @@
       "target_type": "short_answer",
       "kp_ids": [],
       "weight": 0.6,
-      "detect": "llm",
+      "detect": "manual",
       "description": "表述是否清晰、条理分明"
     },
     {
@@ -608,7 +608,7 @@
       "target_type": "short_answer",
       "kp_ids": [],
       "weight": 0.6,
-      "detect": "llm",
+      "detect": "manual",
       "description": "专业术语书写是否规范"
     },
     {
@@ -618,7 +618,7 @@
       "target_type": "short_answer",
       "kp_ids": [],
       "weight": 0.9,
-      "detect": "llm",
+      "detect": "rule",
       "description": "回答是否切题，有无答非所问"
     },
     {
@@ -628,7 +628,7 @@
       "target_type": "short_answer",
       "kp_ids": [],
       "weight": 0.9,
-      "detect": "llm",
+      "detect": "rule",
       "description": "参考答案要点的覆盖比例"
     },
     {
@@ -638,7 +638,7 @@
       "target_type": "short_answer",
       "kp_ids": [],
       "weight": 0.5,
-      "detect": "llm",
+      "detect": "manual",
       "description": "所举例子是否恰当、有助于说明"
     },
     {
@@ -648,7 +648,7 @@
       "target_type": "short_answer",
       "kp_ids": [],
       "weight": 0.9,
-      "detect": "llm",
+      "detect": "manual",
       "description": "最终结论是否正确"
     },
     {

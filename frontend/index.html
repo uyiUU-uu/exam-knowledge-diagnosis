@@ -3,9 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>C语言学习工作台 · 诊断与个性化提升</title>
+    <title>基于知识图谱的考后薄弱知识点定位系统</title>
     <script src="vendor/echarts.min.js"></script>
-    <link rel="stylesheet" href="css/scan.css?v=20261023-discussion-1">
+    <link rel="stylesheet" href="css/scan.css?v=20261216-roster-1">
     <style>
         :root {
             --primary: #1a237e;
@@ -815,7 +815,7 @@
         .rx-link { cursor: pointer; }
         .rx-link:hover { background: #bbdefb; }
     </style>
-    <link rel="stylesheet" href="css/ui-refresh.css?v=20261005-2">
+    <link rel="stylesheet" href="css/ui-refresh.css?v=20261216-roster-1">
 </head>
 <body>
     <a class="skip-link" href="#workspace-content">跳到主要内容</a>
@@ -823,6 +823,7 @@
     <div id="auth-modal" style="display:none;position:fixed;inset:0;z-index:10000;background:rgba(20,28,50,.42);align-items:center;justify-content:center;">
         <form id="auth-form" role="dialog" aria-modal="true" aria-labelledby="auth-title" style="width:min(360px,calc(100vw - 36px));background:#fff;border-radius:12px;padding:22px;box-shadow:0 18px 48px rgba(0,0,0,.25);" onsubmit="authSubmit(event)">
             <div style="display:flex;justify-content:space-between;align-items:center;"><b id="auth-title">登录</b><button type="button" onclick="authClose()" aria-label="关闭">×</button></div>
+            <div style="font-size:12px;color:#64748b;margin-top:4px;">基于知识图谱的考后薄弱知识点定位系统</div>
             <p class="auth-description">登录后，继续你的教学或学习任务。</p>
             <label style="display:block;margin-top:14px;">账号（学生请填写学号）<input id="auth-user-id" required autocomplete="username" style="display:block;width:100%;box-sizing:border-box;margin-top:5px;padding:9px;"></label>
             <label style="display:block;margin-top:10px;">密码<input id="auth-password" type="password" required minlength="8" autocomplete="current-password" style="display:block;width:100%;box-sizing:border-box;margin-top:5px;padding:9px;" placeholder="至少 8 位"></label>
@@ -837,9 +838,9 @@
     <div class="header">
         <div class="brand-lockup">
             <span class="brand-mark" aria-hidden="true">C</span>
-            <div class="brand-copy"><h1>C语言学习工作台</h1><div class="subtitle">从每一次作答，找到下一步成长</div></div>
+            <div class="brand-copy"><h1>基于知识图谱的考后薄弱知识点定位系统</h1><div class="subtitle">从每一次作答，找到下一步成长</div></div>
         </div>
-        <p id="workspace-context" class="workspace-context">欢迎来到你的学习工作台</p>
+        <p id="workspace-context" class="workspace-context">欢迎使用基于知识图谱的考后薄弱知识点定位系统</p>
 <div class="nav-tabs" id="main-nav" role="tablist" aria-label="功能导航">
             <button type="button" class="nav-tab" id="tab-paper-check" role="tab" aria-selected="false" aria-controls="section-paper-check" data-role="both" onclick="switchTab('paper-check')">答卷纠错</button>
             <!-- 教师端 -->
@@ -866,12 +867,11 @@
             <button type="button" class="nav-tab" id="tab-myhw" role="tab" aria-selected="false" aria-controls="section-myhw" data-role="student" onclick="switchTab('myhw')"><span style="margin-right:6px;"><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M20 6h-8l-2-2H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 12H4V8h16v10z"/></svg></span>我的作业</button>
             <button type="button" class="nav-tab" id="tab-progress" role="tab" aria-selected="false" aria-controls="section-progress" data-role="student" onclick="switchTab('progress')"><span style="margin-right:6px;"><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z"/></svg></span>学习进度</button>
             <button type="button" class="nav-tab" id="tab-finexam" role="tab" aria-selected="false" aria-controls="section-finexam" data-role="student" onclick="switchTab('finexam')"><span style="margin-right:6px;"><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M21 2H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h7l-2 3v1h8v-1l-2-3h7c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 12H3V4h18v10z"/></svg></span>期末机考</button>
-            <button type="button" class="nav-tab" id="tab-tutor" role="tab" aria-selected="false" aria-controls="section-tutor" data-role="both" onclick="switchTab('tutor')"><span style="margin-right:6px;"><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M12 3a9 9 0 00-9 9v7a2 2 0 002 2h3v-8H5v-1a7 7 0 0114 0v1h-3v8h3a2 2 0 002-2v-7a9 9 0 00-9-9z"/></svg></span>AI讲解</button>
             <button type="button" class="nav-tab" id="tab-more-tools" role="tab" aria-selected="false" data-role="both" onclick="toggleMoreTools()">更多工具</button>
         </div>
         <div class="role-switch" id="role-switch">
-            <button type="button" class="role-btn" data-role="teacher" onclick="setRole(\'teacher\')">教师</button>
-            <button type="button" class="role-btn" data-role="student" onclick="setRole(\'student\')">学生</button>
+            <button type="button" class="role-btn" data-role="teacher" onclick="setRole('teacher')">教师</button>
+            <button type="button" class="role-btn" data-role="student" onclick="setRole('student')">学生</button>
         </div>
     </div>
 
@@ -1098,7 +1098,7 @@
             </div>
         </div>
 
-        <!-- ====== 学生诊断（个体掌握度：雷达图/分布/热力图；此处原被误标为 TUTOR，实为诊断页） ====== -->
+        <!-- ====== 学生诊断（个体掌握度：雷达图/分布/热力图） ====== -->
         <div id="section-student" class="section" role="tabpanel" aria-labelledby="tab-student">
             <div class="card">
                 <div class="card-title">选择学生</div>
@@ -1183,18 +1183,16 @@
                 <div class="card-title">个性化学习路径（先核查前置候选，再练习薄弱环节）</div>
                 <div id="learning-path-list"><p style="color:#888;">生成学习路径后将在此展示。</p></div>
             </div>
-            <div class="card">
-                <div class="card-title">AI 讲解使用统计</div>
-                <div id="tutor-stats-box" style="font-size:14px;line-height:1.8;">
-                    <button onclick="loadTutorStats()" class="btn-primary" style="padding:4px 12px;">加载统计</button>
-                </div>
-            </div>
         </div>
 
         <!-- ====== 导入导出（含教务对接） ====== -->
         <div id="section-upload" class="section" role="tabpanel" aria-labelledby="tab-upload">
             <div class="card">
-                <div class="card-title">导入Excel成绩单</div>
+                <div class="card-title">导入成绩单（教师导入 → 管理员审核发布）</div>
+                <div style="font-size:13px;color:#555;background:#eef2fb;border-radius:8px;padding:10px 14px;margin-bottom:14px;">
+                    导入只解析校验并生成待审核草稿：<b>不训练、不影响当前诊断版本与学生数据</b>。
+                    草稿经管理员审核发布后，才会训练模型并切换诊断版本。
+                </div>
                 <div class="upload-area" onclick="document.getElementById('file-input').click()" id="upload-area">
                     <p style="font-size: 48px;">+</p>
                     <p>点击上传Excel文件 (.xlsx / .csv)</p>
@@ -1213,6 +1211,13 @@
                     <div id="progress-metrics" style="font-size:12px;color:#888;margin-top:8px;"></div>
                 </div>
                 <div id="upload-result" style="margin-top: 20px;"></div>
+            </div>
+
+            <!-- ====== 导入草稿：教师看自己的审核状态，管理员审核发布 ====== -->
+            <div class="card">
+                <div class="card-title">导入草稿（审核与发布状态）</div>
+                <div id="upload-draft-hint" style="font-size:12px;color:#888;margin-bottom:10px;">加载中...</div>
+                <div id="upload-draft-list" style="font-size:13px;"></div>
             </div>
 
             <!-- ====== 教务对接：成绩/明细回传 ====== -->
@@ -1465,135 +1470,29 @@
                         <button onclick="loadReviewTab()" style="background:transparent;color:#5c6bc0;border:1px solid #c5cae9;">刷新</button>
                     </span>
                 </div>
-                <div style="font-size:12px;color:#888;margin-bottom:8px;">机器无法确定 / 触发内容安全 / 待接入 LLM 的题项在此逐题裁决，裁决结果可回流进认知诊断。</div>
+                <div style="font-size:12px;color:#888;margin-bottom:8px;">机器无法确定或依据不足的题项在此逐题裁决，裁决结果可回流进认知诊断。</div>
                 <div id="review-list"></div>
             </div>
         </div>
 
-        <!-- ====== AI讲解 === TUTOR: START === -->
-        <div id="section-tutor" class="section" role="tabpanel" aria-labelledby="tab-tutor">
-            <div id="tutor-capabilities" class="card" role="status">正在检查讲解服务…</div>
-            <div id="tutor-history" class="card"></div>
-
-            <!-- 步骤1：拍照/输入 -->
-            <div id="tutor-step-input" class="card" style="margin-bottom:14px;">
-                <div class="card-title">① 拍照或输入题目</div>
-                <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:10px 0;">
-                    <label class="btn-primary" style="cursor:pointer;">📷 拍照/上传图片
-                        <input type="file" accept="image/*" capture="environment" id="tutor-photo-input" style="display:none;" onchange="tutorUploadPhoto(this)">
-                    </label>
-                    <button class="btn-primary" onclick="document.getElementById('tutor-manual-area').style.display='block'">⌨ 手动输入</button>
-                    <span id="tutor-photo-status" style="font-size:13px;color:#666;"></span>
-                </div>
-                <div id="tutor-manual-area" style="display:none;margin-top:8px;">
-                    <textarea id="tutor-question-text" rows="3" placeholder="请输入题目文本..." style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px;font-size:14px;box-sizing:border-box;"></textarea>
-                    <label class="tutor-field">选项（每行一个，如 A:整数）<textarea id="tutor-options" rows="3"></textarea></label>
-                    <label class="tutor-field">我的作答（保留代码换行）<textarea id="tutor-answer" rows="4" placeholder="粘贴作答；从批改报告进入时会自动带入"></textarea></label>
-                    <label class="tutor-field">参考答案（手动输入时可选）<textarea id="tutor-reference" rows="2" placeholder="已有试卷答案会由系统读取"></textarea></label>
-                    <label id="tutor-ocr-confirm-wrap" hidden><input type="checkbox" id="tutor-ocr-confirm">我已对照原图核对题目、选项和作答</label>
-                    <img id="tutor-photo-preview" alt="待核对的原始题目" hidden style="max-width:100%;max-height:360px;object-fit:contain;">
-                    <div style="margin-top:6px;font-size:13px;color:#666;">
-                        学号（可选，填写后练习结果将回灌诊断）：
-                        <input type="text" id="tutor-student-id" placeholder="如 2024001" style="padding:4px 8px;border:1px solid #ccc;border-radius:4px;width:140px;">
-                    </div>
-                    <button type="button" onclick="TutorClassroom.gradedQuestions()" style="margin-top:8px;">载入该学生已批改的题目</button>
-                    <div id="tutor-graded-questions"></div>
-                </div>
-                <div id="tutor-validation" style="margin-top:10px;"></div>
-                <div id="tutor-evidence" style="display:none;margin-top:10px;padding:8px 10px;background:#eef3ff;border-radius:6px;font-size:12px;color:#3949ab;"></div>
-                <div style="margin-top:10px;">
-                    <button class="btn-primary" onclick="tutorExplain()">生成讲解并进入课堂</button>
-                </div>
-            </div>
-
-            <div id="tutor-classroom-entry" class="card" hidden style="margin-bottom:14px;">
-                <div class="card-title">② 一对一互动课堂</div>
-                <p>讲解已准备好。新版课堂固定显示题目，白板随实际播报逐句呈现；数字人连接、声音和麦克风状态在课堂中显示。</p>
-            </div>
-
-            <!-- 保留文字解析与配套练习，默认讲解入口使用新版课堂 -->
-            <div id="tutor-step-classroom" class="card" style="margin-bottom:14px;display:none;">
-                <div class="card-title">② 讲解课堂</div>
-                <div id="tutor-grading-result" style="margin-bottom:10px;"></div>
-                <div class="tutor-stage">
-                    <div id="tutor-avatar" class="tutor-avatar" aria-label="AI 文字讲解老师">
-                        <strong>你的 C 语言讲解老师</strong><span>文字解析 · 视频形象请进入新版课堂</span>
-                        <div class="teacher-audio" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-                    </div>
-                    <div><p id="tutor-live-status" role="status">准备讲解；你可以随时打断并追问。</p><button type="button" onclick="TutorClassroom.stop()">打断 / 停止朗读</button><label style="margin-left:10px;"><input type="checkbox" id="tutor-auto-next">连续讲解</label><pre id="tutor-step-code" hidden></pre></div>
-                </div>
-                <div style="display:flex;gap:12px;align-items:center;margin-bottom:10px;">
-                    <button onclick="tutorToggleVoice()" id="tutor-voice-btn">🔊 语音</button>
-                    <button onclick="tutorPrevStep()">⏮ 上一步</button>
-                    <button onclick="tutorNextStep()">下一步 ⏭</button>
-                    <span id="tutor-step-indicator" style="font-size:13px;color:#666;"></span>
-                </div>
-                <!-- 字幕条 -->
-                <div id="tutor-subtitle" style="background:#fff8e1;border-left:4px solid #ffc107;padding:12px 16px;border-radius:6px;min-height:60px;font-size:15px;line-height:1.6;"></div>
-                <div id="tutor-steps-nav" style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;"></div>
-                <div class="tutor-dialogue">
-                    <h3>围绕这道题继续问老师</h3>
-                    <div id="tutor-messages" role="log" aria-live="polite"></div>
-                    <div class="tutor-actions"><button type="button" onclick="TutorClassroom.ask('我的作答具体错在哪一步？')">我错在哪一步？</button><button type="button" onclick="TutorClassroom.ask('请用一个小例子解释这道题。')">举个小例子</button><button type="button" onclick="TutorClassroom.ask('请给我一个提示，让我自己继续推导。')">给我提示</button></div>
-                    <form id="tutor-chat-form"><label class="tutor-field">追问内容<textarea id="tutor-followup" rows="3" maxlength="4000" placeholder="例如：为什么这里要使用 i < n，而不是 i <= n？" required></textarea></label><div class="tutor-actions"><button type="submit" id="tutor-send">发送追问</button><button type="button" id="tutor-mic">语音输入</button></div></form>
-                    <p id="tutor-chat-status" role="status"></p>
-                </div>
-
-                <!-- 数字人视频生成 -->
-                <details style="margin-top:14px;padding-top:12px;border-top:1px dashed #e0e0e0;">
-                    <summary style="font-size:13px;color:#666;cursor:pointer;">字幕演示视频（实验功能，当前为模拟服务）</summary>
-                    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-                        <span style="font-size:13px;color:#555;">字幕演示视频：</span>
-                        <button class="btn-primary" id="tutor-video-btn" onclick="tutorGenerateVideo()" style="padding:6px 14px;">🎬 生成讲解视频</button>
-                        <span id="tutor-video-status" style="font-size:13px;color:#666;"></span>
-                    </div>
-                    <div id="tutor-video-progress-wrap" style="display:none;margin-top:8px;">
-                        <div style="background:#eee;border-radius:4px;height:8px;overflow:hidden;">
-                            <div id="tutor-video-progress-bar" style="background:#3949ab;height:100%;width:0%;transition:width .3s;"></div>
-                        </div>
-                        <div id="tutor-video-progress-text" style="font-size:12px;color:#666;margin-top:4px;"></div>
-                    </div>
-                    <div id="tutor-video-player" style="display:none;margin-top:10px;"></div>
-                </details>
-            </div>
-
-            <!-- 步骤3：交互练习 -->
-            <div id="tutor-step-practice" class="card" style="display:none;">
-                <div class="card-title">③ 交互练习</div>
-                <div id="tutor-practice-list"></div>
-            </div>
-        </div>
-        <!-- === TUTOR: END === -->
     </main>
 
-    <script src="js/app-core.js?v=20261024-paper-2"></script>
-    <script src="js/student-exam-context.js?v=20261010-integrity"></script>
-    <script src="js/app-flow.js?v=20261010-integrity"></script>
-    <script src="js/app-navigation.js?v=20261024-paper-2"></script>
-    <script src="js/app-grading.js?v=20261009-acceptance"></script>
-    <script src="js/app-session-diagnosis.js?v=20261009-acceptance"></script>
-    <script src="js/app-integration.js?v=20261008-optimization"></script>
-    <script src="js/app-knowledge.js?v=20261008-optimization"></script>
-    <script src="js/app-prescription.js?v=20261008-optimization"></script>
-    <script src="js/app-learning.js?v=20261024-paper-2"></script>
-    <script src="js/app-assessment.js?v=20261010-integrity"></script>
-    <script src="js/app-tutor.js?v=20261008-optimization"></script>
-    <script src="js/app-bootstrap.js?v=20261024-paper-2"></script>
+    <script src="js/app-core.js?v=20261216-roster-1"></script>
+    <script src="js/student-exam-context.js?v=20261216-roster-1"></script>
+    <script src="js/app-flow.js?v=20261216-roster-1"></script>
+    <script src="js/app-navigation.js?v=20261216-roster-1"></script>
+    <script src="js/app-grading.js?v=20261216-roster-1"></script>
+    <script src="js/app-session-diagnosis.js?v=20261216-roster-1"></script>
+    <script src="js/app-integration.js?v=20261216-roster-1"></script>
+    <script src="js/app-knowledge.js?v=20261216-roster-1"></script>
+    <script src="js/app-prescription.js?v=20261216-roster-1"></script>
+    <script src="js/app-learning.js?v=20261216-roster-1"></script>
+    <script src="js/app-assessment.js?v=20261216-roster-1"></script>
+    <script src="js/app-bootstrap.js?v=20261216-roster-1"></script>
 
-    <script src="js/scan.js?v=20261023-discussion-1"></script>
-    <script src="js/ui-workspace.js?v=20261024-paper-2"></script>
-    <link rel="stylesheet" href="css/tutor-classroom.css?v=20261008-2">
-    <script src="js/tutor-speech.js?v=20261005-2"></script>
-    <script src="js/tutor-realtime-core.js?v=20261005-2"></script>
-    <script src="js/realtime-voice.js?v=20261005-2"></script>
-    <script src="js/local-avatar.js?v=20261009-fluency"></script>
-    <script src="js/paper-evidence.js?v=20261024-paper-2"></script>
-    <script src="js/tutor-classroom.js?v=20261024-paper-2"></script>
-    <script src="js/avatar-compositor.js?v=20261008-2"></script>
-    <link rel="stylesheet" href="css/live-lesson.css?v=20261010-board-1">
-    <link rel="stylesheet" href="css/paper-evidence.css?v=20261024-paper-3">
-    <script src="js/live-lesson.js?v=20261024-paper-4"></script>
-    <link rel="stylesheet" href="css/personal-paper.css?v=20261024-paper-3">
-    <script src="js/personal-paper.js?v=20261024-paper-3"></script>
+    <script src="js/scan.js?v=20261216-roster-1"></script>
+    <script src="js/ui-workspace.js?v=20261216-roster-1"></script>
+    <link rel="stylesheet" href="css/personal-paper.css?v=20261216-roster-1">
+    <script src="js/personal-paper.js?v=20261216-roster-1"></script>
 </body>
 </html>

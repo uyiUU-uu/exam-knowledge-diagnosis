@@ -16,7 +16,7 @@ from knowledge_graph.kg_builder import KnowledgeGraph, KnowledgePoint
 from utils.grade_store import GradeStore
 from utils.progress_tracker import ProgressTracker
 from utils.remediation_tasks import RemediationTasks
-from utils import recommender
+from utils import recommender, upload_drafts
 
 
 @pytest.fixture
@@ -67,16 +67,18 @@ def test_invalid_import_rejected_before_job_reservation(isolated_app, monkeypatc
     assert app.state.model_metadata['version'] == 'synthetic-original'
 
 
-def test_valid_import_reserves_independent_groups(isolated_app, monkeypatch):
-    captures = []
-    class Worker:
-        def __init__(self, target, args, **kwargs): captures.append(args)
-        def start(self): pass
-    monkeypatch.setattr(training, 'threading', SimpleNamespace(Thread=Worker))
+def test_valid_import_only_saves_a_draft_and_reserves_independent_groups(isolated_app, monkeypatch):
+    def unexpected_thread(*args, **kwargs):
+        pytest.fail('教师导入成绩只应生成草稿，不得启动训练线程')
+    monkeypatch.setattr(training, 'threading', SimpleNamespace(Thread=unexpected_thread))
     csv = 'student_id,question_id,kp_ids,correct\nS007,Q1,1,1\nS007,Q1,1,0\nS007,Q2,1,0\nS007,Q3,1,1\n'
     response = TestClient(isolated_app).post('/api/upload', files={'file': ('synthetic.csv', csv.encode(), 'text/csv')})
     assert response.status_code == 200, response.text
-    proc = captures[0][2]
+    payload = response.json()
+    assert payload['status'] == upload_drafts.STATUS_DRAFT
+    assert isolated_app.state._training_jobs == {} and isolated_app.state._current_job_id is None
+    assert isolated_app.state.model_metadata['version'] == 'synthetic-original'
+    proc = upload_drafts.load_draft_processor(isolated_app.state.diagnosis_data_dir, payload['draft_id'])
     groups = [{(int(s), int(q)) for s, q in zip(part[0], part[4])}
               for part in proc.train_val_test_split()[:3]]
     assert all(groups) and all(not groups[i] & groups[j] for i in range(3) for j in range(i))

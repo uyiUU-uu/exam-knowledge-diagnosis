@@ -320,8 +320,9 @@
                 sel.removeAttribute('data-filled');
                 throw e;   // 交给 guard 渲染区块级错误态
             }
+            const optionText = s => `${esc(s.student_name)}${s.registered ? '' : '（未注册）'}${s.approval_status === 'pending' ? '（待审核）' : ''} (正确率${s.accuracy})`;
             sel.innerHTML = list.length > 0
-                ? list.map(s => `<option value="${s.student_id}">${esc(s.student_name)} (正确率${s.accuracy})</option>`).join('')
+                ? list.map(s => `<option value="${s.student_id}">${optionText(s)}</option>`).join('')
                 : '<option value="">请先导入数据</option>';
             sel.dataset.filled = '1';
             // 统一交互：进入/切换学生即出诊断，不必再点「查看诊断」
@@ -582,11 +583,14 @@
                 return;
             }
 
+            const registered = Number.isFinite(data.registered_count) ? data.registered_count : '-';
+            const pending = Number.isFinite(data.pending_count) ? data.pending_count : 0;
             document.getElementById('class-stats').innerHTML = `
-                <div class="stat-card"><div class="stat-value">${data.total_students}</div><div class="stat-label">学生总数</div></div>
+                <div class="stat-card"><div class="stat-value">${data.total_students}</div><div class="stat-label">名单人数</div></div>
                 <div class="stat-card"><div class="stat-value">${data.total_kp}</div><div class="stat-label">知识点总数</div></div>
                 <div class="stat-card strong"><div class="stat-value">${(data.class_avg_mastery*100).toFixed(0)}%</div><div class="stat-label">班级平均掌握度</div></div>
                 <div class="stat-card weak"><div class="stat-value">${data.weakest_kps.length}</div><div class="stat-label">薄弱知识点数</div></div>
+                <div style="grid-column:1/-1;color:#555;font-size:13px;padding-top:8px;">名单来自数据集：已注册 ${registered} 人 · 待审核 ${pending} 人；未注册学生有成绩但没有账号，暂不能登录。</div>
             `;
             renderClassChapterChart(data.chapter_stats);
             renderWeakestChart(data.weakest_kps);

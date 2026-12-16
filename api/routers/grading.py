@@ -106,7 +106,7 @@ def _review_stats(items):
             "resolved": len(resolved), "by_verdict": verdicts}
 
 def _merge_record(request, item, session_id=None):
-    """Persist evidence against the processor active under the training lock."""
+    """在训练锁下把证据写入当前生效的数据处理器。"""
     from contextlib import nullcontext
     from utils.diagnosis_state import atomic_json, pending_payload
     from pathlib import Path
@@ -166,7 +166,8 @@ def _parse_batch_csv(text):
                 raise HTTPException(400, f"CSV 第 {reader.line_num} 行缺少学号")
             normalized = parse_student_id(raw_sid)
             if normalized in seen:
-                raise HTTPException(400, f"CSV 学号重复：{raw_sid}")
+                raise HTTPException(400, f"CSV 学号重复：{raw_sid}。"
+                                         "这看起来是成绩明细（同一学号多行），请用上方的成绩单导入。")
             seen.add(normalized)
             row[sid] = raw_sid
             rows.append(row)
@@ -264,7 +265,7 @@ def download_report(request: Request, file: str, session_id: Optional[str] = Non
 @router.get("/grade/status")
 def status(request:Request):
     items = _visible_reviews(request)
-    g=get_grader(request); return {"llm_available":g.llm.is_available(),"rubric":rubric_stats(),"rubric_source":rubric_stats().get("source"),"exam_bank":exam_bank.exam_bank_stats(),"review":_review_stats(items)}
+    return {"scoring_mode":"rule","rubric":rubric_stats(),"rubric_source":rubric_stats().get("source"),"exam_bank":exam_bank.exam_bank_stats(),"review":_review_stats(items)}
 @router.get("/grade/bank")
 def bank(): return {"questions":[{k:v for k,v in q.items() if k not in {"answer","reference_answer","test_cases"}} for q in exam_bank.get_exam_questions()],"stats":exam_bank.exam_bank_stats()}
 @router.get("/grade/rubric")

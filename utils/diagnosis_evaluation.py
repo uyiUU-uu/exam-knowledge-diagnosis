@@ -1,4 +1,4 @@
-"""Knowledge-point evaluation against independent teacher/test labels."""
+"""以独立的教师标注 / 测试集标注评估知识点诊断效果。"""
 import math
 
 

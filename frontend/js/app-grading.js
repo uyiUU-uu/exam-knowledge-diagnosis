@@ -29,9 +29,6 @@
             try {
                 const r = await fetch(`${API_BASE}/api/grade/status`);
                 const s = await r.json();
-                const llm = s.llm_available
-                    ? '<span style="color:#2e7d32;font-weight:600;font-size:14px;">● LLM 已就绪</span>'
-                    : '<span style="color:#c62828;font-weight:600;font-size:14px;">● LLM 未配置（简答题/开放维度转人工）</span>';
                 const pend = (s.review || {}).pending || 0;
                 const srcTag = s.rubric_source === 'json'
                     ? '<span style="color:#2e7d32;font-size:12px;">（JSON 可配置）</span>'
@@ -40,7 +37,7 @@
                     <div class="stat-card"><div class="stat-value">${s.rubric.total}</div><div class="stat-label">评分维度 ${srcTag}</div></div>
                     <div class="stat-card"><div class="stat-value">${s.exam_bank.total}</div><div class="stat-label">批改题库</div></div>
                     <div class="stat-card" style="cursor:pointer;" onclick="switchTab('review')"><div class="stat-value">${pend}</div><div class="stat-label">待复核</div></div>
-                    <div class="stat-card"><div class="stat-value">${llm}</div></div>`;
+                    <div class="stat-card"><div class="stat-value" style="font-size:15px;">规则判分</div><div class="stat-label">客观题确定性 + 评分细则</div></div>`;
             } catch (e) {
                 el.innerHTML = '<div style="color:#c62828;font-size:13px;">无法连接批改服务，请确认后端已启动</div>';
             }
@@ -128,7 +125,7 @@
                 <div style="display:flex;gap:18px;flex-wrap:wrap;font-size:14px;color:#333;">
                     <div>客观题 <b>${os.correct || 0}/${os.total || 0}</b> 对${os.needs_review ? ` <span style="color:#e65100;">（待人工 ${os.needs_review}）</span>` : ''}</div>
                     <div>编程题平均 <b>${fmt(s.programming_avg)}</b>${progPending ? ` <span style="color:#e65100;">（待人工 ${progPending} 题）</span>` : ''}</div>
-                    <div>简答题 <b>${s.short_answer_count || 0}</b> 题${saPending ? ` <span style="color:#e65100;">（待人工 ${saPending} 题）</span>` : ''}${report.llm_available ? '' : '·未配LLM'}</div>
+                    <div>简答题 <b>${s.short_answer_count || 0}</b> 题${saPending ? ` <span style="color:#e65100;">（待人工 ${saPending} 题）</span>` : ''}</div>
                     <div>追加诊断训练证据 <b>${report.merged_to_diagnosis || 0}</b> 条</div>
                     <div>待复核 <b style="color:#e65100;cursor:pointer;" onclick="switchTab('review')">${(report.needs_review || []).length}</b> 项（已入队 ${report.enqueued_reviews || 0}）</div>
                 </div>
@@ -240,7 +237,6 @@
             }
 
             document.getElementById('grade-result').innerHTML = parts.join('');
-            if (window.LiveLesson) window.LiveLesson.resultControls(report, document.getElementById('grade-result'));
         }
 
         let __openGradeSid = null;   // 记录当前打开的个人报告学号，供复核回写后原地刷新
@@ -317,7 +313,7 @@
         }
 
         // ====== 批量导入全班答题卡（CSV -> 后台逐题批改 -> 班级汇总） ======
-        // 必须走后台任务：简答题要串行等 LLM（单份超时 60s），40 人班最坏可挂数十分钟，
+        // 必须走后台任务：全班逐题批改要串行处理简答题规则判分与人工复核项，
         // 任何同步请求都会先超时、而服务端仍在跑并陆续落库 —— 前端看到失败、数据却已变。
         const BATCH_POLL_MS = 900;
         const BATCH_POLL_MAX = 2000;   // 2000 × 0.9s ≈ 30 分钟上限，超时停止轮询（任务不中断）

@@ -67,7 +67,6 @@ class GradeStore:
             "student_id": str(student_id),
             "session_id": session_id,
             "timestamp": datetime.now().isoformat(timespec="seconds"),
-            "llm_available": raw.get("llm_available", False),
             "summary": raw.get("summary", {}),
             "objective": {
                 "summary": obj.get("summary", {}),
@@ -304,15 +303,15 @@ class GradeStore:
 
     @staticmethod
     def _refresh_review_mastery(entry: Dict, question_id: str, score: float) -> None:
-        """Replace this question's provisional evidence; never append it twice."""
+        """用本次复核结论替换该题的临时证据，绝不重复累加。"""
         from grading.grader import default_lookup
         from grading.dimension_mapper import collect_question_kps
 
         snapshots = entry.get("question_snapshots") or {}
         evidence = entry.setdefault("mastery_by_question", {})
         pending = {x.get("question_id") for x in entry.get("needs_review", [])}
-        # Older records did not retain question-level evidence. Reconstruct only
-        # judged questions rather than retaining an aggregate we cannot correct.
+        # 旧记录未保留题目级证据，只能重建已判题目，
+        # 不能保留无法订正的汇总值。
         for group in (entry.get("objective", {}).get("results", []),
                       entry.get("programming", []), entry.get("short_answer", [])):
             for result in group:

@@ -39,7 +39,6 @@ def client(tmp_path, monkeypatch, kg):
     app.state.exam_sessions = ExamSessionStore(str(tmp_path))
     app.state.review_queue = SimpleNamespace(enqueue=lambda *a, **kw: 1)
     app.state.grader = Grader(review_backend=app.state.review_queue)
-    app.state.grader.llm.is_available = lambda: False
     with TestClient(app) as client:
         client.headers.update(_headers("teacher1"))
         yield client

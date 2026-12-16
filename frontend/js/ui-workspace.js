@@ -2,9 +2,9 @@
 (() => {
     'use strict';
     const pages = {
-        overview: ['教学工作台', '把批改、诊断与针对性辅导，连成一条清晰的教学主线。'],
+        overview: ['教学总览', '把批改、诊断与针对性辅导，连成一条清晰的教学主线。'],
         'exam-process': ['考试与批改', '导入试卷与学生作答，核对识别结果，再查看批改依据。'],
-        'paper-check': ['答卷纠错', '上传已作答的试卷，检查对错，再对着原卷里的题目一对一讨论。'],
+        'paper-check': ['答卷纠错', '上传已作答的试卷，检查对错，并对照原卷核对每道题的判断依据。'],
         'class-analysis': ['班级诊断', '先找到共性薄弱点，再选择需要针对性帮助的学生。'],
         'student-intervention': ['学生干预', '将诊断变成可以执行的任务，并跟进练习与改善。'],
         'my-diagnosis': ['我的诊断', '了解这次作答暴露的问题，找到最值得先补的知识点。'],
@@ -24,8 +24,7 @@
         finexam: ['期末机考', '检查考试说明与运行环境，再开始作答。'],
         creport: ['教学报告', '汇总班级表现与干预结果，为下一轮教学提供依据。'],
         grade: ['自动批改', '查看每题答案、测试结果与复核状态，理解评分依据。'],
-        review: ['人工复核', '优先处理系统不能确定的题目，保留明确的裁决依据。'],
-        tutor: ['AI 讲解课堂', '核对题目与作答 → 分步讲解 → 随时追问 → 再练一题。']
+        review: ['人工复核', '优先处理系统不能确定的题目，保留明确的裁决依据。']
     };
     const roleLabels = {teacher:'教师工作台', student:'学生学习空间', admin:'系统管理空间'};
     for (const [name, [title, description]] of Object.entries(pages)) {
@@ -41,13 +40,13 @@
         let role='';try {role=localStorage.getItem('c_edu_role') || '';} catch (_) { /* Read-only visitor view. */ }
         document.body.dataset.workspaceRole=roleLabels[role] ? role : 'visitor';
         const context=document.getElementById('workspace-context');
-        if(context)context.textContent=roleLabels[role] || '欢迎来到你的学习工作台';
+        if(context)context.textContent=roleLabels[role] || '欢迎使用本系统';
         const label=document.getElementById('auth-label');if(label)label.textContent=roleLabels[role] || '未登录';
         const signedIn=Boolean(roleLabels[role]);
         const welcome=document.getElementById('section-overview')?.querySelector('.workspace-intro');
         if(welcome){
             welcome.children[1].textContent=signedIn ? pages.overview[0] : '让每一次作答，都有清晰的下一步';
-            welcome.children[2].textContent=signedIn ? pages.overview[1] : '从试卷批改、薄弱点定位，到讲解与练习，把教与学真正连起来。';
+            welcome.children[2].textContent=signedIn ? pages.overview[1] : '从试卷批改、薄弱点定位，到针对性练习，把教与学真正连起来。';
         }
         for(const [id,visible] of [['auth-login',!signedIn],['auth-register',!signedIn],['auth-logout',signedIn]]) {
             const control=document.getElementById(id);if(control)control.style.display=visible ? '' : 'none';
@@ -58,7 +57,7 @@
     const breakpoint=window.matchMedia?.('(min-width:1001px)');
     function orientation() {if(nav)nav.setAttribute('aria-orientation',breakpoint?.matches ? 'vertical' : 'horizontal');}
     breakpoint?.addEventListener?.('change',orientation);
-    // The side rail changes the available width. Keep existing ECharts instances fitted.
+    // 侧栏展开会改变可用宽度，需让已存在的 ECharts 实例重新适配。
     let resizeFrame=null;
     function resizeCharts() {
         if(resizeFrame!==null)return;

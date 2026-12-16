@@ -1,10 +1,4 @@
-"""Collect persisted, judged exam evidence into an isolated training processor.
-
-The caller owns the processor copy and the training/version lock. This module
-does not write the grade store, load a question bank, or update the live model.
-Only the latest submission for a student/session survives. A later pending
-submission also supersedes that session's previously imported formal evidence.
-"""
+"""把已持久化的已判考试证据收集进独立的训练数据处理器；调用方只拿到汇总计数。"""
 from collections import Counter
 from contextlib import nullcontext
 import copy
@@ -61,12 +55,7 @@ def _time_order(value):
 
 
 def _legacy_fingerprint(entry):
-    """Ignore mutable scores/review fields so a review keeps its event identity.
-
-    Historical rows have no durable session UUID. Immutable submitted answers
-    distinguish simultaneous exams; an occurrence suffix distinguishes even
-    identical submissions retained in the same historical store snapshot.
-    """
+    """忽略可变的分数与复核字段，使一次复核保持其事件标识不变。"""
     identity = {
         "questions": entry.get("question_snapshots") or {},
         "answers": entry.get("submitted_answers") or {},
@@ -84,8 +73,8 @@ def _legacy_fingerprint(entry):
 
 
 def _selected_exams(history, proc, stats):
-    # Use the same alias resolution as the live merge, without registering a
-    # student merely because they have a pending answer in the grade store.
+    # 与在线合并使用同一套别名解析，但不因为存在待批改作答就注册新学生。
+    # 别名只用于定位既有学号，不改变学号本身的含义。
     aliases = SimpleNamespace(student_map=dict(proc.student_map))
     latest, legacy, occurrences = {}, [], Counter()
     order = 0
@@ -121,7 +110,7 @@ def _selected_exams(history, proc, stats):
 
 
 def _scores(mapping, allowed, slots=False):
-    """Validate the declared KP evidence; unrelated KP values cannot expand it."""
+    """校验声明的知识点证据；无关知识点的分值不能扩展其范围。"""
     if mapping is None:
         return {}, True
     if not isinstance(mapping, dict):
@@ -206,8 +195,8 @@ def _record_for_question(entry, qid, raw, result, kind, available_kps, stats):
             return None
 
     snapshots = _mapping(entry.get("question_snapshots"))
-    # An existing immutable snapshot is authoritative even when it declares no
-    # KP. We never substitute the live question bank or generic scored dimensions.
+    # 既有不可变快照具有权威性，即使它没有声明任何知识点；
+    # 绝不用在线题库或通用评分维度顶替。
     question = snapshots.get(qid) if qid in snapshots else (result or raw or {})
     if not isinstance(question, dict):
         stats["skipped_invalid"] += 1
@@ -251,8 +240,8 @@ def _record_for_question(entry, qid, raw, result, kind, available_kps, stats):
         return None
 
     if reviewed:
-        # Review is the newest judgment. Old dimensions and raw threshold labels
-        # cannot override a teacher's continuous replacement score.
+        # 复核是最新的判断；旧的维度分与阈值标签
+        # 不能覆盖教师给出的连续订正分。
         kp_scores = {kp: float(ratio) for kp in allowed}
     else:
         kp_scores, valid = _scores((raw or {}).get("kp_scores"), allowed)
@@ -276,22 +265,14 @@ def _record_for_question(entry, qid, raw, result, kind, available_kps, stats):
 
 
 def collect_grade_evidence(proc, store, kg):
-    """Upsert formal exam records in ``proc``; return aggregate counts only.
-
-    New student/question mappings are allowed here because the caller will train
-    a new model version. Existing live-merge events share exactly the identity
-    ``exam:{session}:{canonical_student_raw_id}:{question_id}``. Legacy events
-    use their timestamp, immutable-content fingerprint and occurrence number.
-    The store snapshot is read under its own lock when available. The caller
-    must supply an isolated processor; this function intentionally mutates it.
-    """
+    """把正式考试记录 upsert 进 proc，只返回汇总计数。"""
     stats = {name: 0 for name in (
         "entries_examined", "selected_exams", "added_records", "updated_records",
         "unchanged_records", "removed_records", "skipped_pending", "skipped_invalid",
         "skipped_unmapped_kp",
     )}
     stats.update(records_before=len(proc.records), records_after=len(proc.records), changed=False)
-    # Graph edits may have filtered records before this collector is called.
+    # 图谱编辑可能已过滤掉部分记录，这里只收集仍有证据的作答。
     proc._events = {record.event_id for record in proc.records if record.event_id}
     if store is None:
         return stats
@@ -304,7 +285,7 @@ def collect_grade_evidence(proc, store, kg):
     for raw_sid, session, entry in _selected_exams(history, proc, stats):
         if not _well_formed_entry(entry):
             stats["skipped_invalid"] += 1
-            # A malformed replacement cannot leave an older exam eligible.
+            # 订正数据格式错误时，不能把旧考试继续算作有效证据。
             entry = {}
         raw_records, results = {}, {}
         for item in _items(entry.get("answer_records")):
@@ -328,8 +309,8 @@ def collect_grade_evidence(proc, store, kg):
             if record is not None:
                 desired[prefix + qid] = qid, record
 
-        # Latest session evidence is a replacement, including a later incomplete
-        # regrade. Base CSV/practice records and other exams are unaffected.
+        # 最近一次会话证据按「替换」处理，包括之后不完整的重判；
+        # 基础 CSV / 练习记录与其他考试不受影响。
         removed = {record.event_id for record in proc.records
                    if record.event_id and record.event_id.startswith(prefix)
                    and record.event_id not in desired}

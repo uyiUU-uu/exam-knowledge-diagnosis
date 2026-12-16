@@ -17,7 +17,7 @@ _ACCOUNT_LOCK = threading.RLock()
 
 
 def _account_transaction(function):
-    """Protect the complete read/modify/replace operation in the route thread pool."""
+    """在路由线程池中保护完整的「读取—修改—替换」账号操作。"""
     @wraps(function)
     def locked(*args, **kwargs):
         with _ACCOUNT_LOCK:
@@ -90,6 +90,41 @@ def teacher_can_access_student(teacher_id: str, student_id: str) -> bool:
                 and user.get("approval_status", "approved") == "approved"):
             return True
     return False
+
+def teacher_class_id(teacher_id: str):
+    """教师本人创建的班级编号；尚未创建班级时返回 None。"""
+    for classroom in _load()["classes"].values():
+        if classroom.get("teacher_id") == str(teacher_id):
+            return classroom.get("id")
+    return None
+
+def student_accounts() -> dict:
+    """学号（兼容 S001/1）→ 账号与班级信息，供名单注册状态标注使用。"""
+    from utils.student_id import parse_student_id
+    data = _load()
+    index = {}
+    for account_id, user in data["users"].items():
+        if user.get("role") != "student":
+            continue
+        classroom = data["classes"].get(user.get("class_id")) or {}
+        info = {"user_id": account_id,
+                "approval_status": user.get("approval_status", "approved"),
+                "class_id": user.get("class_id"),
+                "class_name": classroom.get("name")}
+        # 试点期老账号的登录名可能不是学号，名单学号以 student_id 字段为准。
+        try:
+            index[parse_student_id(user.get("student_id") or account_id)] = info
+        except HTTPException:
+            index[str(user.get("student_id") or account_id)] = info
+    return index
+
+def account_for_student(index: dict, student_id):
+    """按学号在账号索引中查注册信息；未注册返回 None。"""
+    from utils.student_id import parse_student_id
+    try:
+        return index.get(parse_student_id(student_id))
+    except HTTPException:
+        return index.get(str(student_id))
 
 def student_is_approved(student_id: str) -> bool:
     """兼容 S001/1 写法，待审核账号不得读取教学数据。"""

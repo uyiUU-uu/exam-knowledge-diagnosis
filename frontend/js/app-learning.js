@@ -37,12 +37,12 @@
                 document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
                 document.getElementById('section-overview').classList.add('active');
                 const card = document.getElementById('onboarding-card');
-                if (card) card.innerHTML = '<b>欢迎使用 C 语言个性化学习系统</b><div style="margin-top:7px;color:#475569;">请先登录。教师可注册并创建班级，再将邀请码发给学生；学生使用学号和邀请码注册，审核通过后即可查看自己的诊断与练习任务。</div><button class="btn-primary" style="margin-top:12px;width:auto;padding:7px 14px;" onclick="authOpen(\'login\')">登录</button><button style="margin:12px 0 0 8px;" onclick="authOpen(\'register\')">注册</button>';
+                if (card) card.innerHTML = '<b>欢迎使用基于知识图谱的考后薄弱知识点定位系统</b><div style="margin-top:7px;color:#475569;">请先登录。教师可注册并创建班级，再将邀请码发给学生；学生使用学号和邀请码注册，审核通过后即可查看自己的诊断与练习任务。</div><button class="btn-primary" style="margin-top:12px;width:auto;padding:7px 14px;" onclick="authOpen(\'login\')">登录</button><button style="margin:12px 0 0 8px;" onclick="authOpen(\'register\')">注册</button>';
                 return;
             }
             const primary = role === 'student'
-                ? new Set(['paper-check', 'my-diagnosis', 'learning-tasks', 'practice', 'learning-progress', 'tutor'])
-                : new Set(['overview', 'paper-check', 'exam-process', 'class-analysis', 'student-intervention', 'tutor', 'creport']);
+                ? new Set(['paper-check', 'my-diagnosis', 'learning-tasks', 'practice', 'learning-progress'])
+                : new Set(['overview', 'paper-check', 'exam-process', 'class-analysis', 'student-intervention', 'creport']);
             const classCard = document.getElementById('class-management-card');
             if (classCard) classCard.style.display = role === 'teacher' || role === 'admin' ? '' : 'none';
             document.querySelectorAll('#role-switch .role-btn').forEach(s => {
@@ -67,7 +67,7 @@
             if (more) more.textContent = showMoreTools ? '收起工具' : '更多工具';
             const card = document.getElementById('onboarding-card');
             if (card) card.innerHTML = role === 'student'
-                ? '<b>今日学习主线</b><div style="margin-top:6px;color:#475569;">选择考试后，依次查看“我的诊断”、完成“学习任务”和练习，再到“学习进步”生成复测快照。遇到不懂的题可进入“AI讲解”。</div>'
+                ? '<b>今日学习主线</b><div style="margin-top:6px;color:#475569;">选择考试后，依次查看“我的诊断”、完成“学习任务”和练习，再到“学习进步”生成复测快照。做错的题会自动进入“错题本”。</div>'
                 : '<b>教师首次使用主线</b><div style="margin-top:6px;color:#475569;">① 考试处理：创建考试并批改　② 班级分析：定位共性薄弱点　③ 学生干预：下发针对性任务。</div>';
             // 当前激活 tab 若被角色隐藏，切到该角色第一个可见 tab；否则保持不动但同步焦点态
             let active = document.querySelector('.nav-tab[aria-selected="true"]');
@@ -108,8 +108,9 @@
                 sel.removeAttribute('data-filled');
                 throw e;   // 交给 guard 渲染区块级错误态
             }
+            const optionText = s => `${esc(s.student_name)}${s.registered ? '' : '（未注册）'}${s.approval_status === 'pending' ? '（待审核）' : ''}`;
             sel.innerHTML = list.length > 0
-                ? list.map(s => `<option value="${s.student_id}">${esc(s.student_name)}</option>`).join('')
+                ? list.map(s => `<option value="${s.student_id}">${optionText(s)}</option>`).join('')
                 : '<option value="">请先导入数据</option>';
             // 学生端只能默认定位到与账号一致的学号，避免进入练习后误写入他人记录。
             const loggedStudent = localStorage.getItem('c_edu_role') === 'student'
@@ -630,7 +631,6 @@
                         </div>
                     </div>`;
                 if (activeFlowSessionId && localStorage.getItem('c_edu_role') !== 'student') flowRenderSessionDiagnosis(activeFlowSessionId).catch(() => {});
-                window.LiveLesson?.questionControls(document.getElementById('q-result'), q.id, sid, null, selectedOpt);
                 const btn = document.getElementById('q-submit-btn');
                 if (practiceIndex < practiceQuestions.length - 1) {
                     btn.textContent = '下一题';
@@ -727,8 +727,6 @@
                             </div>`).join('')}
                     </div>
                     <button onclick="wbSubmit(${i}, '${it.question_id}')">重做此题</button>
-                    <button type="button" onclick="lessonFromWrongbook(${i}, false)" style="margin-left:7px;">详见解析</button>
-                    <button type="button" onclick="lessonFromWrongbook(${i}, true)" style="margin-left:7px;">互动讲解</button>
                     <div id="wb-result-${i}"></div>
                 </div>`).join('');
         }

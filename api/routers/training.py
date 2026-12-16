@@ -1,6 +1,7 @@
 """
 训练/上传/图谱重建路由：
-- /api/upload
+- /api/upload（教师导入成绩 → 草稿）
+- /api/uploads、/api/uploads/{draft_id}/publish（管理员审核后发布）
 - /api/training-status/{job_id}
 - /api/diagnose
 """
@@ -18,9 +19,9 @@ import numpy as np
 from datetime import datetime
 from pathlib import Path as FilePath
 from data.data_processor import DataProcessor
-from api.security import require_admin
-from utils.diagnosis_state import atomic_json, publish_bundle, model_metadata, require_ready
-from api.routers.diagnosis import consistent_diagnosis
+from api.security import require_admin, require_teacher
+from utils import upload_drafts
+from utils.diagnosis_state import atomic_json, fingerprint, publish_bundle, model_metadata
 
 router = APIRouter(prefix="/api", tags=["Training & Upload"])
 
@@ -28,10 +29,6 @@ router = APIRouter(prefix="/api", tags=["Training & Upload"])
 # 依赖：从 app.state 获取共享状态
 def get_kg(request: Request):
     return request.app.state.kg
-
-
-def get_model(request: Request):
-    return request.app.state.model
 
 
 def get_data_processor(request: Request):
@@ -42,12 +39,14 @@ def get_device(request: Request):
     return request.app.state.device
 
 
-def _training_state_field(request: Request, name: str) -> str:
-    """Use the server's private fields, retaining legacy public-only apps.
+def _data_dir(request: Request) -> str:
+    """诊断数据根目录：版本包、训练工作区与导入草稿都落在这里。"""
+    return getattr(request.app.state, 'diagnosis_data_dir',
+                   os.path.join(os.path.dirname(__file__), '..', '..', 'data'))
 
-    Presence matters: ``_current_job_id = None`` is a valid idle state, not a
-    reason to pick an obsolete public alias. Do not create separate jobs/locks.
-    """
+
+def _training_state_field(request: Request, name: str) -> str:
+    """使用服务端私有字段，同时兼容只有公开字段的历史应用；字段是否存在很关键。"""
     private_name = "_" + name
     return private_name if hasattr(request.app.state, private_name) else name
 
@@ -67,8 +66,8 @@ def get_current_job_id(request: Request):
 def set_current_job_id(request: Request, value):
     field = _training_state_field(request, "current_job_id")
     setattr(request.app.state, field, value)
-    # Existing aliases must not become stale, but production apps need no new
-    # public field: the getter and setter share the same authoritative field.
+    # 既有别名不能失效，但生产环境也无需新增公开字段：
+    # 读写共用同一个权威字段。
     if field == "_current_job_id" and hasattr(request.app.state, "current_job_id"):
         request.app.state.current_job_id = value
 
@@ -77,8 +76,8 @@ def set_current_job_id(request: Request, value):
 
 @router.get("/training-status/{job_id}")
 def get_training_status(job_id: str = Path(...), request: Request = None):
-    """查询后台训练进度（前端轮询用，不指定 job_id 时返回当前任务）"""
-    require_admin(request)
+    """查询后台训练进度（教师/管理员均可查看，不指定 job_id 时返回当前任务）"""
+    require_teacher(request)
     training_jobs = get_training_jobs(request)
     current_job_id = get_current_job_id(request)
 
@@ -128,7 +127,7 @@ def _save_kg(request: Request):
 
 
 def _validate_training_graph(graph):
-    """Reject graphs that cannot be restored from a published bundle."""
+    """拒绝无法从已发布诊断版本中恢复的知识图谱。"""
     if not graph.nodes:
         raise ValueError("知识图谱至少需要一个知识点")
     for node_id, node in graph.nodes.items():
@@ -145,8 +144,8 @@ def _validate_training_graph(graph):
         raise ValueError("知识图谱编号或前置关系无效")
 
 
-def _train_model_and_swap(request: Request, job_id: str, proc, kg_override=None):
-    """Train an independent snapshot; activate dataset/graph/weights as one version."""
+def _train_model_and_swap(request: Request, job_id: str, proc, kg_override=None, version_meta=None):
+    """训练独立快照，并把数据集、图谱与权重作为一个版本整体激活。"""
     from model.diagnosis_model import CognitiveDiagnosisModel
     from model.trainer import ModelTrainer
     from api.server import load_state_dict_compat
@@ -192,10 +191,10 @@ def _train_model_and_swap(request: Request, job_id: str, proc, kg_override=None)
                 if '_base_model_version' not in pending_value:
                     pending_value['_base_model_version'] = getattr(request.app.state, 'model_metadata', {}).get('version', 'legacy-unversioned')
                     atomic_json(pending, pending_value)
-            metadata = publish_bundle(data_dir,job_id,proc,graph,model,report)
+            metadata = publish_bundle(data_dir,job_id,proc,graph,model,report,
+                                      version_meta=version_meta)
             request.app.state.model = model.to(device)
             request.app.state.kg = graph
-            request.app.state.tutor_kg = graph
             request.app.state.data_processor = proc
             request.app.state.model_metadata = metadata
             request.app.state.model_ready = True
@@ -205,13 +204,19 @@ def _train_model_and_swap(request: Request, job_id: str, proc, kg_override=None)
             try:
                 if pending.is_file(): pending.unlink()
             except OSError as exc:
-                # The manifest has already activated this version. Old pending
-                # snapshots carry their base version and are ignored on restart.
+                # 清单已激活该版本；旧的待发布快照携带其基线版本，重启时直接忽略。
+                # 因此无需在启动时重新校验旧快照。
                 job['cleanup_warning'] = '旧待训练文件暂未清理：' + str(exc)
         job.update(status='finished',finished=True,progress_pct=100.0,
                    evaluation=evaluation,model_metadata=metadata)
     except Exception as exc:
         job.update(status='failed',finished=True,error=str(exc))
+
+
+def _inherited_version_meta(request: Request) -> dict:
+    """重建/重训时沿用当前版本的归属，避免教师失去自己数据集的查看权。"""
+    current = getattr(request.app.state, 'model_metadata', {}) or {}
+    return {key: current[key] for key in ('teacher_id', 'class_id') if current.get(key)}
 
 
 def _start_rebuild_job(request: Request, reason: str, candidate_kg=None, base_kg=None) -> str:
@@ -239,31 +244,22 @@ def _start_rebuild_job(request: Request, reason: str, candidate_kg=None, base_kg
         jobs[job_id]['grade_evidence'] = evidence
         jobs[job_id]['source_revision'] = getattr(request.app.state,'_data_mutation_revision',0)
         set_current_job_id(request,job_id)
-    threading.Thread(target=_train_model_and_swap,args=(request,job_id,proc,graph),daemon=True).start()
+        version_meta = _inherited_version_meta(request)
+    threading.Thread(target=_train_model_and_swap,args=(request,job_id,proc,graph),
+                     kwargs={'version_meta': version_meta}, daemon=True).start()
     return job_id
 
 
-# ==================== 上传成绩单 ====================
+# ==================== 导入成绩单（草稿） ====================
 
 @router.post("/upload")
 async def upload_excel(file: UploadFile = File(...), request: Request = None):
-    """上传Excel成绩单 → 后台异步训练诊断模型，返回 job_id 供轮询进度"""
-    require_admin(request)
+    """上传Excel/CSV成绩单 → 只解析校验并保存为草稿，不训练、不切换诊断版本"""
+    claims = require_teacher(request)
     if not (file.filename or '').lower().endswith(('.xlsx', '.csv')):
         raise HTTPException(status_code=400, detail="请上传Excel或CSV文件")
 
-    training_jobs = get_training_jobs(request)
-    train_lock = get_train_lock(request)
-    current_job_id = get_current_job_id(request)
     kg = get_kg(request)
-
-    # 已有训练任务进行中，拒绝重复上传
-    with train_lock:
-        active = current_job_id and training_jobs.get(current_job_id, {}).get("status") == "training"
-        if active:
-            raise HTTPException(status_code=409,
-                                detail=f"已有训练任务进行中（job_id={current_job_id}），请稍后再试")
-
     content = await file.read(10 * 1024 * 1024 + 1)
     if len(content) > 10 * 1024 * 1024:
         raise HTTPException(413, "导入文件不能超过10 MB")
@@ -308,8 +304,9 @@ async def upload_excel(file: UploadFile = File(...), request: Request = None):
         if len(new_processor.records) == 0:
             raise HTTPException(status_code=400, detail="未解析到任何有效答题记录")
         try:
-            # Verify the same grouped protocol before claiming a worker started.
-            # Repeated answers to one question are one independent pair.
+            # 保存草稿前先校验同一条按学生分组的切分协议，
+            # 审核发布时不会再因数据不足而失败。
+            # 同一道题的重复作答只算一个独立样本。
             new_processor.train_val_test_split()
         except ValueError as exc:
             raise HTTPException(400, "数据不足以进行独立训练评估：" + str(exc)) from exc
@@ -318,70 +315,139 @@ async def upload_excel(file: UploadFile = File(...), request: Request = None):
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"文件解析失败: {str(e)}")
 
-    # Reserve the job under the same lock used by graph rebuilds.
-    with train_lock:
+    draft = upload_drafts.create_draft(
+        _data_dir(request), new_processor, filename=file.filename,
+        owner=str(claims.get('sub') or claims.get('role') or ''),
+        warnings=warnings, graph_revision=fingerprint(kg.to_dict()))
+    return {
+        "draft_id": draft['draft_id'],
+        "status": draft['status'],
+        "message": f"已保存导入草稿：{draft['total_records']} 条记录，"
+                   f"{draft['total_students']} 名学生；管理员审核发布后才会训练并切换诊断版本",
+        "total_records": draft['total_records'],
+        "total_students": draft['total_students'],
+        "warnings": draft['warnings'],
+    }
+
+
+# ==================== 草稿列表与审核发布 ====================
+
+def _is_admin(claims) -> bool:
+    """demo 是本地无认证演示角色，与管理员同权。"""
+    return claims.get('role') in {'admin', 'demo'}
+
+
+@router.get("/uploads")
+def list_uploads(request: Request):
+    """教师看自己导入的草稿，管理员看全部草稿。"""
+    claims = require_teacher(request)
+    can_publish = _is_admin(claims)
+    owner = None if can_publish else str(claims.get('sub') or '')
+    rows = upload_drafts.list_drafts(_data_dir(request), owner=owner)
+    return {"can_publish": can_publish, "uploads": rows}
+
+
+@router.get("/uploads/{draft_id}")
+def get_upload(draft_id: str, request: Request):
+    claims = require_teacher(request)
+    try:
+        meta = upload_drafts.read_draft(_data_dir(request), draft_id)
+    except FileNotFoundError:
+        raise HTTPException(404, '草稿不存在')
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    if not _is_admin(claims) and str(meta.get('owner')) != str(claims.get('sub') or ''):
+        raise HTTPException(403, '只能查看自己导入的草稿')
+    return meta
+
+
+@router.post("/uploads/{draft_id}/publish")
+def publish_upload(draft_id: str, request: Request):
+    """管理员审核草稿 → 后台训练 → 校验图谱 → 切换诊断版本。"""
+    claims = require_admin(request)
+    data_dir = _data_dir(request)
+    try:
+        meta = upload_drafts.read_draft(data_dir, draft_id)
+    except FileNotFoundError:
+        raise HTTPException(404, '草稿不存在')
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    if meta.get('status') == upload_drafts.STATUS_PUBLISHED:
+        raise HTTPException(409, '该草稿已发布为诊断版本，请勿重复发布')
+    if meta.get('status') == upload_drafts.STATUS_PUBLISHING:
+        raise HTTPException(409, '该草稿正在发布中，请等待训练完成')
+    try:
+        proc = upload_drafts.load_draft_processor(data_dir, draft_id)
+    except (OSError, ValueError) as exc:
+        raise HTTPException(400, '草稿数据无法恢复：' + str(exc))
+
+    graph = copy.deepcopy(get_kg(request))
+    unknown = sorted({k for record in proc.records for k in record.kp_ids if k not in graph.nodes})
+    if unknown:
+        raise HTTPException(400, '草稿引用的知识点已不在当前图谱中，请重新导入：'
+                            + '、'.join(str(kp) for kp in unknown[:5]))
+    proc.num_kp = graph.max_id
+    try:
+        proc.train_val_test_split()
+    except ValueError as exc:
+        raise HTTPException(400, '草稿数据不足以进行独立训练评估：' + str(exc)) from exc
+
+    training_jobs = get_training_jobs(request)
+    with get_train_lock(request):
         current = get_current_job_id(request)
-        if current and training_jobs.get(current,{}).get('status') == 'training':
-            raise HTTPException(409,'已有训练任务正在进行，请稍后再试')
-        job_id = _start_job(request,f'导入{len(new_processor.records)}条记录',
-                           len(new_processor.records),len(new_processor.student_map))
+        if current and training_jobs.get(current, {}).get('status') == 'training':
+            raise HTTPException(409, '已有训练任务正在进行，请稍后再试')
+        job_id = _start_job(request, f'发布草稿{draft_id}（{len(proc.records)}条记录）',
+                            len(proc.records), len(proc.student_map))
+        training_jobs[job_id]['draft_id'] = draft_id
         training_jobs[job_id]['source_revision'] = getattr(request.app.state, '_data_mutation_revision', 0)
-        set_current_job_id(request,job_id)
+        set_current_job_id(request, job_id)
+        try:
+            upload_drafts.update_draft(data_dir, draft_id, status=upload_drafts.STATUS_PUBLISHING,
+                                       job_id=job_id, error=None,
+                                       published_by=str(claims.get('sub') or claims.get('role') or ''))
+        except (OSError, ValueError) as exc:
+            training_jobs[job_id]['draft_status_warning'] = '草稿状态未更新：' + str(exc)
 
-    threading.Thread(target=_train_model_and_swap, args=(request, job_id, new_processor),
+    threading.Thread(target=_train_draft_and_record, args=(request, job_id, proc, draft_id),
                      daemon=True).start()
-
     return {
+        "draft_id": draft_id,
         "job_id": job_id,
-        "status": "training",
-        "message": f"成功导入 {len(new_processor.records)} 条记录，"
-                   f"学生 {len(new_processor.student_map)} 人，后台训练已启动",
-        "total_records": len(new_processor.records),
-        "total_students": len(new_processor.student_map),
+        "status": upload_drafts.STATUS_PUBLISHING,
+        "message": f"已开始训练并发布：{len(proc.records)} 条记录，{len(proc.student_map)} 名学生",
     }
 
 
-# ==================== 手动触发诊断 ====================
-
-@router.post("/diagnose")
-@consistent_diagnosis
-def run_diagnosis(request: Request = None):
-    """手动触发重新诊断"""
-    require_admin(request)
-    require_ready(request)
-    data_processor = get_data_processor(request)
-    model = get_model(request)
-    kg = get_kg(request)
-    device = get_device(request)
-
-    if not data_processor or len(data_processor.records) == 0:
-        return {"message": "请先上传成绩数据"}
-    all_kp_ids = kg.get_all_kp_ids()
-    all_student_ids = data_processor.get_all_student_ids()
-
-    results, pending_students = {}, []
-    embedding = getattr(model, 'student_embedding', None)
-    for sid in all_student_ids:
-        if embedding is not None and sid >= embedding.num_embeddings:
-            pending_students.append(sid)
-            continue
-        mastery = model.get_student_mastery(sid, all_kp_ids, device)
-        results[sid] = {
-            "average_mastery": round(float(np.mean(mastery)), 4),
-            "weak_count": int(sum(1 for m in mastery if m < 0.4)),
-        }
-
-    return {
-        "message": "诊断完成",
-        "total_students": len(results),
-        "results": results,
-        'pending_student_ids': pending_students,
-        "model_metadata": model_metadata(request),
-    }
+def _draft_version_meta(request: Request, draft_id: str) -> dict:
+    """把草稿的导入者写进版本元数据，教师据此看到自己数据集的完整名单。"""
+    from api.routers.auth import teacher_class_id
+    meta = {'draft_id': draft_id}
+    try:
+        draft = upload_drafts.read_draft(_data_dir(request), draft_id)
+    except (OSError, ValueError):
+        return meta
+    owner = str(draft.get('owner') or '')
+    if draft.get('published_by'):
+        meta['published_by'] = str(draft['published_by'])
+    if owner:
+        meta['teacher_id'] = owner
+        class_id = teacher_class_id(owner)
+        if class_id:
+            meta['class_id'] = class_id
+    return meta
 
 
-@router.post('/model/retrain')
-def retrain_model(request: Request):
-    require_admin(request)
-    job_id = _start_rebuild_job(request,'管理员更新模型诊断')
-    return {'job_id':job_id,'status':'training','model_metadata':model_metadata(request)}
+def _train_draft_and_record(request: Request, job_id: str, proc, draft_id: str):
+    """训练结束后把草稿状态同步为已发布或失败，便于教师回看审核结果。"""
+    _train_model_and_swap(request, job_id, proc, version_meta=_draft_version_meta(request, draft_id))
+    job = get_training_jobs(request).get(job_id) or {}
+    status = upload_drafts.STATUS_PUBLISHED if job.get('status') == 'finished' else upload_drafts.STATUS_FAILED
+    try:
+        upload_drafts.update_draft(
+            _data_dir(request), draft_id, status=status,
+            published_at=datetime.now().isoformat(timespec='seconds'),
+            model_version=(job.get('model_metadata') or {}).get('version'),
+            error=job.get('error'))
+    except (OSError, ValueError) as exc:
+        job['draft_status_warning'] = '草稿状态未更新：' + str(exc)

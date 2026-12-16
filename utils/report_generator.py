@@ -254,7 +254,7 @@ def render_report_html(data: Dict) -> str:
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<title>C语言考后薄弱知识点诊断报告</title>
+<title>基于知识图谱的考后薄弱知识点定位系统 · 诊断报告</title>
 <style>
     * {{ margin:0; padding:0; box-sizing:border-box; }}
     body {{ font-family:'Microsoft YaHei',sans-serif; background:#f0f2f5; color:#333; padding:24px; }}
@@ -306,7 +306,7 @@ def render_report_html(data: Dict) -> str:
 <body>
 <div class="page">
     <div class="header">
-        <h1>C语言考后薄弱知识点诊断报告</h1>
+        <h1>基于知识图谱的考后薄弱知识点定位系统</h1>
         <div class="sub">学生编号：{data["student_id"]}　·　生成时间：{data["generated_at"]}　·　基于知识图谱与认知诊断模型</div>
     </div>
     <div class="body">
@@ -352,7 +352,7 @@ def save_report(html: str, out_dir: Optional[str] = None) -> tuple:
     """将报告 HTML 落盘，返回 (文件路径, 文件名)"""
     out_dir = out_dir or _default_out_dir()
     os.makedirs(out_dir, exist_ok=True)
-    filename = f"C语言薄弱知识点诊断报告_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}.html"
+    filename = f"诊断报告_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}.html"
     path = os.path.join(out_dir, filename)
     with open(path, "w", encoding="utf-8") as f:
         f.write(html)

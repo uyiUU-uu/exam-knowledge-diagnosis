@@ -9,10 +9,10 @@ C语言评分维度库（Rubric）
 - kp_ids 绑定知识图谱知识点：编程题维度绑定固定知识点；简答题维度 kp_ids 为空，
   判分时由题目自身的 kp_id 决定归属（见 dimension_mapper）。
 - detect 标注主检测方式：
-    static  静态分析（正则/启发式，本期 code_analyzer 实现）
-    dynamic 动态评测（沙箱编译运行；本期降级为 static/llm 兜底，见 code_analyzer）
-    llm     LLM 语义判分（本期为可插拔骨架，第二期接入云 API）
-    rule    纯规则判定
+    static  静态分析（正则/启发式，由 code_analyzer 实现）
+    dynamic 动态评测（沙箱编译运行；不可用时由规则近似兜底，见 code_analyzer）
+    rule    评分细则规则判分（正则/统计规则，见 code_analyzer 与 answer_rules）
+    manual  评分细则无法自动判定，转结构化人工复核
 - 维度库是「数据」而非「代码常量」，支持随课程大纲增删；增删后只需保证
   kp_ids 引用有效知识点即可，无需改动判分主流程。
 """
@@ -30,8 +30,8 @@ class RubricDimension:
     target_type: str         # 适用题型：programming / short_answer
     kp_ids: List[int]        # 绑定知识点；简答题维度为空（由题目决定）
     weight: float            # 权重（同类内归一）
-    detect: str              # 主检测方式：static / dynamic / llm / rule
-    description: str = ""    # 评分说明（给判分器/LLM 的判分依据）
+    detect: str              # 主检测方式：static / dynamic / rule / manual
+    description: str = ""    # 评分说明（给判分器的判分依据）
 
 
 # 维度类别
@@ -60,8 +60,8 @@ _PROGRAMMING_DIMS = [
     _d("D002", "语法正确性", CATEGORY_CORRECTNESS, TYPE_PROGRAMMING, [2], 0.4, "static",
        "语句/声明是否符合 C 语法（分号、括号配对、关键字拼写等）"),
     _d("D003", "逻辑正确性", CATEGORY_CORRECTNESS, TYPE_PROGRAMMING, [23], 2.0, "dynamic",
-       "程序逻辑是否实现了题意要求的功能（本期由静态+LLM 兜底判定）"),
-    _d("D004", "算法选择合理性", CATEGORY_CORRECTNESS, TYPE_PROGRAMMING, [40], 0.8, "llm",
+       "程序逻辑是否实现了题意要求的功能（有沙箱用例时按用例通过率判定，否则转人工）"),
+    _d("D004", "算法选择合理性", CATEGORY_CORRECTNESS, TYPE_PROGRAMMING, [40], 0.8, "rule",
        "所选算法是否契合题意、是否过度复杂或低效"),
     _d("D005", "边界条件处理", CATEGORY_CORRECTNESS, TYPE_PROGRAMMING, [23], 1.2, "static",
        "循环边界、数组端点、临界值处理是否正确"),
@@ -81,11 +81,11 @@ _PROGRAMMING_DIMS = [
     # ---------- 语法语义类 ----------
     _d("D011", "变量声明与初始化", CATEGORY_SYNTAX, TYPE_PROGRAMMING, [5], 0.9, "static",
        "变量是否先声明后使用、使用前是否初始化"),
-    _d("D012", "数据类型选择", CATEGORY_SYNTAX, TYPE_PROGRAMMING, [4, 6, 7, 8], 0.7, "llm",
+    _d("D012", "数据类型选择", CATEGORY_SYNTAX, TYPE_PROGRAMMING, [4, 6, 7, 8], 0.7, "rule",
        "为数据选择合适类型（int/float/double/char 等）"),
     _d("D013", "类型转换正确性", CATEGORY_SYNTAX, TYPE_PROGRAMMING, [9], 0.7, "static",
        "隐式/显式类型转换是否符合预期，避免精度丢失或截断"),
-    _d("D014", "运算符优先级", CATEGORY_SYNTAX, TYPE_PROGRAMMING, [18], 0.7, "llm",
+    _d("D014", "运算符优先级", CATEGORY_SYNTAX, TYPE_PROGRAMMING, [18], 0.7, "rule",
        "复合表达式中优先级/结合性是否正确，必要时加括号"),
     _d("D015", "变量作用域", CATEGORY_SYNTAX, TYPE_PROGRAMMING, [34], 0.6, "static",
        "局部/全局变量作用域使用是否恰当，避免遮蔽与误用"),
@@ -95,9 +95,9 @@ _PROGRAMMING_DIMS = [
     # ---------- C语言特有关键项 ----------
     _d("D017", "指针声明与初始化", CATEGORY_C_SPECIFIC, TYPE_PROGRAMMING, [42], 0.9, "static",
        "指针声明形式是否正确、是否初始化（避免未初始化指针）"),
-    _d("D018", "指针解引用正确", CATEGORY_C_SPECIFIC, TYPE_PROGRAMMING, [43], 0.9, "llm",
+    _d("D018", "指针解引用正确", CATEGORY_C_SPECIFIC, TYPE_PROGRAMMING, [43], 0.9, "rule",
        "* 解引用与 & 取地址的使用是否正确"),
-    _d("D019", "指针与数组关系", CATEGORY_C_SPECIFIC, TYPE_PROGRAMMING, [44], 0.8, "llm",
+    _d("D019", "指针与数组关系", CATEGORY_C_SPECIFIC, TYPE_PROGRAMMING, [44], 0.8, "rule",
        "指针访问数组元素的方式（下标/指针偏移）是否正确"),
     _d("D020", "数组越界风险", CATEGORY_C_SPECIFIC, TYPE_PROGRAMMING, [36], 1.3, "static",
        "下标是否可能越界（如 i<=n 访问 a[n]、负下标）"),
@@ -111,15 +111,15 @@ _PROGRAMMING_DIMS = [
        "malloc 与 free 是否配对，避免内存泄漏/重复释放"),
     _d("D025", "缓冲区安全", CATEGORY_C_SPECIFIC, TYPE_PROGRAMMING, [20, 51], 1.2, "static",
        "是否使用不安全的 gets、scanf 是否限制宽度（缓冲区溢出风险）"),
-    _d("D026", "参数传递方式", CATEGORY_C_SPECIFIC, TYPE_PROGRAMMING, [31, 45], 0.8, "llm",
+    _d("D026", "参数传递方式", CATEGORY_C_SPECIFIC, TYPE_PROGRAMMING, [31, 45], 0.8, "rule",
        "值传递/指针传递选择是否正确，需回写时是否传地址"),
-    _d("D027", "数组名作实参", CATEGORY_C_SPECIFIC, TYPE_PROGRAMMING, [39], 0.7, "llm",
+    _d("D027", "数组名作实参", CATEGORY_C_SPECIFIC, TYPE_PROGRAMMING, [39], 0.7, "rule",
        "数组名作为函数实参传递首地址的语义理解是否正确"),
-    _d("D028", "野指针/空指针", CATEGORY_C_SPECIFIC, TYPE_PROGRAMMING, [43], 0.9, "llm",
+    _d("D028", "野指针/空指针", CATEGORY_C_SPECIFIC, TYPE_PROGRAMMING, [43], 0.9, "rule",
        "是否规避野指针、解引用前是否判空"),
 
     # ---------- 结构类 ----------
-    _d("D029", "函数封装合理性", CATEGORY_STRUCTURE, TYPE_PROGRAMMING, [30], 0.7, "llm",
+    _d("D029", "函数封装合理性", CATEGORY_STRUCTURE, TYPE_PROGRAMMING, [30], 0.7, "rule",
        "功能是否合理封装为函数，单一职责"),
     _d("D030", "返回值设计", CATEGORY_STRUCTURE, TYPE_PROGRAMMING, [31], 0.7, "static",
        "函数返回值类型与 return 语句是否匹配、是否有遗漏返回"),
@@ -131,7 +131,7 @@ _PROGRAMMING_DIMS = [
        "循环类型选择、循环变量更新、循环条件是否正确"),
     _d("D034", "分支结构完整性", CATEGORY_STRUCTURE, TYPE_PROGRAMMING, [23, 24], 0.8, "static",
        "if-else/switch 分支是否完整覆盖，else/switch 配对正确"),
-    _d("D035", "模块化程度", CATEGORY_STRUCTURE, TYPE_PROGRAMMING, [30, 35], 0.6, "llm",
+    _d("D035", "模块化程度", CATEGORY_STRUCTURE, TYPE_PROGRAMMING, [30, 35], 0.6, "rule",
        "程序是否过度堆砌在 main 中、缺乏模块划分"),
     _d("D036", "break/continue 使用", CATEGORY_STRUCTURE, TYPE_PROGRAMMING, [28], 0.6, "static",
        "break/continue 使用是否正确（尤其 switch 穿透）"),
@@ -141,15 +141,15 @@ _PROGRAMMING_DIMS = [
        "缩进是否一致、层次清晰"),
     _d("D038", "变量命名规范", CATEGORY_QUALITY, TYPE_PROGRAMMING, [3], 0.2, "static",
        "标识符命名是否见名知意、符合规范"),
-    _d("D039", "注释质量", CATEGORY_QUALITY, TYPE_PROGRAMMING, [2], 0.2, "llm",
+    _d("D039", "注释质量", CATEGORY_QUALITY, TYPE_PROGRAMMING, [2], 0.2, "rule",
        "关键逻辑是否有恰当注释"),
-    _d("D040", "算法复杂度", CATEGORY_QUALITY, TYPE_PROGRAMMING, [40], 0.3, "llm",
+    _d("D040", "算法复杂度", CATEGORY_QUALITY, TYPE_PROGRAMMING, [40], 0.3, "rule",
        "时间/空间复杂度是否合理，有无明显低效"),
-    _d("D041", "代码可读性", CATEGORY_QUALITY, TYPE_PROGRAMMING, [2], 0.25, "llm",
+    _d("D041", "代码可读性", CATEGORY_QUALITY, TYPE_PROGRAMMING, [2], 0.25, "rule",
        "整体可读性（结构、命名、注释综合）"),
     _d("D042", "魔法数字", CATEGORY_QUALITY, TYPE_PROGRAMMING, [5], 0.2, "static",
        "是否滥用字面常量，建议用宏/常量命名"),
-    _d("D043", "代码健壮性", CATEGORY_QUALITY, TYPE_PROGRAMMING, [23], 0.9, "llm",
+    _d("D043", "代码健壮性", CATEGORY_QUALITY, TYPE_PROGRAMMING, [23], 0.9, "rule",
        "对异常输入/边界是否有防御性处理"),
 ]
 
@@ -157,27 +157,27 @@ _PROGRAMMING_DIMS = [
 # 简答题维度 kp_ids 为空：归属由题目自身的 kp_id 决定（dimension_mapper 处理）
 
 _SHORT_ANSWER_DIMS = [
-    _d("D101", "概念表述准确性", CATEGORY_EXPRESSION, TYPE_SHORT_ANSWER, [], 1.0, "llm",
+    _d("D101", "概念表述准确性", CATEGORY_EXPRESSION, TYPE_SHORT_ANSWER, [], 1.0, "manual",
        "对概念的定义/解释是否准确，有无知识性错误"),
-    _d("D102", "关键术语使用", CATEGORY_EXPRESSION, TYPE_SHORT_ANSWER, [], 0.9, "llm",
+    _d("D102", "关键术语使用", CATEGORY_EXPRESSION, TYPE_SHORT_ANSWER, [], 0.9, "rule",
        "是否使用了题目要求的关键术语/关键字"),
-    _d("D103", "逻辑完整性", CATEGORY_EXPRESSION, TYPE_SHORT_ANSWER, [], 0.9, "llm",
+    _d("D103", "逻辑完整性", CATEGORY_EXPRESSION, TYPE_SHORT_ANSWER, [], 0.9, "manual",
        "论述逻辑是否完整、自洽"),
-    _d("D104", "步骤完整性", CATEGORY_EXPRESSION, TYPE_SHORT_ANSWER, [], 0.9, "llm",
+    _d("D104", "步骤完整性", CATEGORY_EXPRESSION, TYPE_SHORT_ANSWER, [], 0.9, "manual",
        "解题/说明步骤是否完整，有无跳步"),
-    _d("D105", "反例/边界说明", CATEGORY_EXPRESSION, TYPE_SHORT_ANSWER, [], 0.7, "llm",
+    _d("D105", "反例/边界说明", CATEGORY_EXPRESSION, TYPE_SHORT_ANSWER, [], 0.7, "manual",
        "是否指出例外、边界或适用条件"),
-    _d("D106", "表达清晰度", CATEGORY_EXPRESSION, TYPE_SHORT_ANSWER, [], 0.6, "llm",
+    _d("D106", "表达清晰度", CATEGORY_EXPRESSION, TYPE_SHORT_ANSWER, [], 0.6, "manual",
        "表述是否清晰、条理分明"),
-    _d("D107", "术语规范性", CATEGORY_EXPRESSION, TYPE_SHORT_ANSWER, [], 0.6, "llm",
+    _d("D107", "术语规范性", CATEGORY_EXPRESSION, TYPE_SHORT_ANSWER, [], 0.6, "manual",
        "专业术语书写是否规范"),
-    _d("D108", "答非所问检测", CATEGORY_EXPRESSION, TYPE_SHORT_ANSWER, [], 0.9, "llm",
+    _d("D108", "答非所问检测", CATEGORY_EXPRESSION, TYPE_SHORT_ANSWER, [], 0.9, "rule",
        "回答是否切题，有无答非所问"),
-    _d("D109", "要点覆盖度", CATEGORY_EXPRESSION, TYPE_SHORT_ANSWER, [], 0.9, "llm",
+    _d("D109", "要点覆盖度", CATEGORY_EXPRESSION, TYPE_SHORT_ANSWER, [], 0.9, "rule",
        "参考答案要点的覆盖比例"),
-    _d("D110", "举例恰当性", CATEGORY_EXPRESSION, TYPE_SHORT_ANSWER, [], 0.5, "llm",
+    _d("D110", "举例恰当性", CATEGORY_EXPRESSION, TYPE_SHORT_ANSWER, [], 0.5, "manual",
        "所举例子是否恰当、有助于说明"),
-    _d("D111", "结论正确性", CATEGORY_EXPRESSION, TYPE_SHORT_ANSWER, [], 0.9, "llm",
+    _d("D111", "结论正确性", CATEGORY_EXPRESSION, TYPE_SHORT_ANSWER, [], 0.9, "manual",
        "最终结论是否正确"),
     _d("D112", "篇幅合理性", CATEGORY_EXPRESSION, TYPE_SHORT_ANSWER, [], 0.4, "rule",
        "回答篇幅是否与分值相称（过短/留白判定）"),
@@ -193,7 +193,7 @@ _SHORT_ANSWER_DIMS = [
 import json
 import os
 
-_VALID_DETECT = ("static", "dynamic", "llm", "rule")
+_VALID_DETECT = ("static", "dynamic", "rule", "manual")
 _VALID_TARGET = (TYPE_PROGRAMMING, TYPE_SHORT_ANSWER)
 
 RUBRIC_JSON_PATH = os.path.join(
@@ -303,13 +303,13 @@ def dimensions_by_category(target_type: Optional[str] = None) -> Dict[str, List[
 
 
 def static_detectable(target_type: str = TYPE_PROGRAMMING) -> List[RubricDimension]:
-    """本期可由静态分析（code_analyzer）直接检测的维度"""
+    """可由静态分析（code_analyzer）直接检测的维度"""
     return [d for d in dimensions_for(target_type) if d.detect == "static"]
 
 
-def llm_detectable(target_type: str) -> List[RubricDimension]:
-    """需 LLM 语义判分的维度（第二期接入）"""
-    return [d for d in dimensions_for(target_type) if d.detect == "llm"]
+def manual_dimensions(target_type: str) -> List[RubricDimension]:
+    """评分细则无法自动判定、必须转人工复核的维度"""
+    return [d for d in dimensions_for(target_type) if d.detect == "manual"]
 
 
 def rubric_stats() -> Dict:
@@ -320,7 +320,7 @@ def rubric_stats() -> Dict:
         "short_answer": len(dimensions_for(TYPE_SHORT_ANSWER)),
         "by_category": {k: len(v) for k, v in dimensions_by_category().items()},
         "static": len([d for d in RUBRIC if d.detect == "static"]),
-        "llm": len([d for d in RUBRIC if d.detect == "llm"]),
+        "manual": len([d for d in RUBRIC if d.detect == "manual"]),
         "dynamic": len([d for d in RUBRIC if d.detect == "dynamic"]),
         "rule": len([d for d in RUBRIC if d.detect == "rule"]),
         # 数据源：'json' 表示取自 data/rubric.json（教师可改即生效）

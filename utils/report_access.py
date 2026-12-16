@@ -1,4 +1,4 @@
-"""Persist report ownership next to generated artifacts; never accept arbitrary paths."""
+"""把报告归属随产物一起持久化，绝不接受任意路径。"""
 import json
 from pathlib import Path
 from fastapi import HTTPException

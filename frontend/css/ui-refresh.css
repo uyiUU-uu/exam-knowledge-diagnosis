@@ -1,5 +1,5 @@
 /* Learning workspace visual system. This file deliberately leaves the live
-   classroom dialog to live-lesson.css and never overrides role visibility. */
+   role visibility. */
 :root {
     --primary: #2563eb;
     --primary-light: #1d4ed8;
@@ -214,7 +214,7 @@ body[data-workspace-role="visitor"] #onboarding-card { max-width: 780px; margin:
 #onboarding-card > b { font-size: 17px; font-weight: 650; }
 #class-management-list { line-height: 1.8; }
 
-/* Shared controls stay deliberately outside the top-layer live classroom. */
+/* Shared controls stay outside feature-specific panels. */
 .container button,
 #auth-bar button,
 #auth-form button {
@@ -370,26 +370,6 @@ body[data-workspace-role="visitor"] #onboarding-card { max-width: 780px; margin:
 .container .scan-workspace .scan-warn { background: #fff8e9; border-color: #f4dfae; }
 .container .scan-workspace .scan-progress { accent-color: var(--primary); }
 
-/* The regular lesson setup remains readable before entering the full classroom. */
-#section-tutor .tutor-field { font-size: 14px; color: #53657f; margin: 16px 0; }
-#section-tutor .tutor-field textarea,
-#section-tutor .tutor-field input { margin-top: 8px; }
-#tutor-capabilities { line-height: 1.8; }
-#tutor-history:empty { display: none; }
-#tutor-step-input > div:first-of-type { gap: 12px !important; }
-#tutor-evidence { background: #f0f6ff !important; border: 1px solid #d9e7fb; color: #315a9d !important; padding: 14px 16px !important; font-size: 13px !important; }
-#tutor-subtitle { background: #f6f9ff !important; border: 1px solid #dce7f8 !important; border-left: 3px solid var(--primary) !important; padding: 20px !important; border-radius: 10px !important; font-size: 16px !important; line-height: 1.85 !important; }
-#tutor-steps-nav button { min-height: 40px; }
-#tutor-messages { padding-right: 6px; scrollbar-width: thin; }
-#section-tutor .tutor-message { border: 1px solid #dce7f8; background: #f0f6ff; padding: 16px 18px; line-height: 1.8; }
-#section-tutor .tutor-message.user { background: #f7f9fc; border-color: var(--ui-border); }
-#section-tutor .tutor-dialogue { padding-top: 24px; margin-top: 28px; border-top-color: var(--ui-border); }
-#section-tutor .tutor-dialogue h3 { font-size: 17px; margin-bottom: 12px; }
-.container .lesson-result-row { border: 1px solid var(--ui-border); border-radius: 12px; margin: 14px 0; padding: 20px; }
-.container .lesson-result-row p { margin-bottom: 10px; font-weight: 500; line-height: 1.8; overflow-wrap: anywhere; }
-.container .lesson-result-row pre { padding: 12px 14px; background: #f7f9fc; border-radius: 8px; color: #53657f; font: 13px/1.8 Consolas, "Microsoft YaHei", monospace; overflow-wrap: anywhere; }
-.container .lesson-result-row button { margin-top: 12px; }
-.container .lesson-controls { justify-content: flex-start; gap: 10px; }
 
 /* Authentication is a focused task, not a tiny developer dialog. */
 #auth-modal { padding: 24px; backdrop-filter: blur(3px); }
@@ -502,8 +482,6 @@ body[data-workspace-role="visitor"] #onboarding-card { max-width: 780px; margin:
     .container .root-card,
     .container .wb-item { padding: 18px; }
     #onboarding-card { padding: 20px 18px; }
-    #tutor-subtitle { padding: 16px !important; font-size: 15px !important; }
-    #section-tutor .tutor-message.user { margin-left: 10px; }
     #auth-modal { padding: 16px; }
     #auth-form { padding: 24px !important; max-height: calc(100dvh - 32px); }
 }

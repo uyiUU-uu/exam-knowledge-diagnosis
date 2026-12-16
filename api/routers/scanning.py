@@ -1,4 +1,4 @@
-"""Paper scans: private drafts -> teacher-confirmed transcription -> grading."""
+"""纸质试卷扫描：私有草稿 → 教师确认的转录 → 批改。"""
 import copy
 import logging
 import math
@@ -130,12 +130,12 @@ def _owned(request, item_id):
 
 
 def _public_job(job):
-    # Avoid returning accepted payloads twice; never expose local storage paths.
+    # 已确认的作答只返回一次，并且绝不暴露本地存储路径。
     result = {key: value for key, value in job.items() if key not in {"owner", "accepted_sheets", "review_draft"}}
     if job.get("status") == "review" and job.get("review_draft"):
         result["sheets"] = job["review_draft"]
     elif job.get("status") in {"grading", "done"} and job.get("confirmed_sheets"):
-        # The graded paper must show the accepted correction, not stale OCR text.
+        # 批改结果必须展示已确认的订正内容，而不是过期的识别文本。
         result["sheets"] = job["confirmed_sheets"]
     result.pop("confirmed_sheets", None)
     result.setdefault("annotations", [])
@@ -205,7 +205,7 @@ def create_exam(payload: ExamDefinition, request: Request):
         elif q["type"] == "fill" and not answer:
             raise HTTPException(422, f"{q['id']} 的标准答案不能为空")
         elif q["type"] in {"programming", "short_answer"} and not q["reference_answer"].strip():
-            raise HTTPException(422, f"{q['id']} 需要参考答案，供教师复核和语义判分")
+            raise HTTPException(422, f"{q['id']} 需要参考答案，供教师复核与按评分细则判分")
         q["answer"] = answer
         q["label"] = q["label"] or q["id"]
         if sum(len(str(v)) for v in q.values()) > 70000:
@@ -314,12 +314,6 @@ def _recognize(store, job_id, uploads):
                 store.update(job_id, pages=pages)
         if not pages:
             raise ValueError("文件没有可识别的页面")
-        if job.get("kind") == "extract_exam":
-            result = scan_engine.recognize_exam([store.page_path(job_id, p["id"]).read_bytes() for p in pages])
-            if not result.get("questions"):
-                raise ValueError("未识别到题目。请检查视觉模型配置、图片清晰度，或手动建立试卷。")
-            store.update(job_id, status="review", progress=100, extracted_exam=result, warnings=result.get("warnings", []))
-            return
         exam = job["exam"]
         known = {q["id"] for q in exam["questions"]}
         groups, warnings = {}, []
@@ -346,15 +340,15 @@ def _recognize(store, job_id, uploads):
             store.update(job_id, progress=round((i+1)/len(pages)*100))
         sheets = list(groups.values())
         for sheet in sheets:
-            # Blank OCR is explicitly unresolved, never silently discarded.
+            # 空白识别结果要显式标记为「未确定」，不得静默丢弃。
             by_q = {}
             for item in sheet["items"]:
                 prev = by_q.get(item["question_id"])
                 if prev is None:
                     by_q[item["question_id"]] = item
                 else:
-                    # Keep every observed location, including blank OCR on an
-                    # earlier page and continuations on later pages.
+                    # 保留全部观测到的位置：包括上一页的空白识别结果，
+                    # 以及后续页面上的续写作答。
                     regions = prev["regions"] + [r for r in item["regions"] if r not in prev["regions"]]
                     if not prev["answer"] and item["answer"]:
                         item["regions"] = regions
@@ -378,7 +372,7 @@ def _recognize(store, job_id, uploads):
         store.update(job_id, status="failed", error=detail[:600])
 
 
-async def _start(request, files, exam=None, student_id=""):
+async def _start(request, files, exam, student_id=""):
     claims = require_teacher(request)
     if student_id:
         parse_student_id(student_id)
@@ -386,7 +380,7 @@ async def _start(request, files, exam=None, student_id=""):
     uploads = await _uploads(files)
     store = _store(request)
     job = store.save({"id": _new_id("job"), "owner": _owner(claims), "created_at": now(),
-        "kind": "answers" if exam else "extract_exam", "exam_id": exam["id"] if exam else None,
+        "kind": "answers", "exam_id": exam["id"],
         "exam": exam, "student_id": student_id, "status": "queued", "progress": 0,
         "pages": [], "sheets": [], "annotations": [], "warnings": [], "error": None})
     try:
@@ -395,15 +389,6 @@ async def _start(request, files, exam=None, student_id=""):
         store.update(job["id"], status="failed", error="扫描任务较多，请重新上传")
         raise
     return _public_job(job)
-
-
-@router.post("/extract-exam")
-async def extract_exam(request: Request, files: list[UploadFile] = File(...)):
-    require_teacher(request)
-    from grading.scan_engine import capability_status
-    if not capability_status().get("vision_available"):
-        raise HTTPException(503, "普通试卷题目识别尚未配置视觉模型。可以从题库选择题目或手动建立试卷；模板涂卡识别无需模型。")
-    return await _start(request, files)
 
 
 @router.post("/jobs")
@@ -428,7 +413,7 @@ def job_detail(job_id: str, request: Request):
         raise HTTPException(404, "任务不存在")
     job = _owned(request, job_id)
     if job.get("status") == "done" and job.get("result"):
-        # Human review may have changed the persisted grade since this job ended.
+        # 任务结束后教师可能已改过分，读取时以持久化成绩为准。
         session_id = job["result"]["session_id"]
         entries = request.app.state.grade_store.get_session_exams(session_id)
         job["result"]["reports"] = list(entries.values())
@@ -446,7 +431,7 @@ def page_image(job_id: str, page_id: str, request: Request):
 
 @router.put("/jobs/{job_id}/annotations")
 def save_annotations(job_id: str, payload: PaperAnnotations, request: Request):
-    """Replace a teacher's per-page question notes without changing grades."""
+    """替换教师对单页题目的批注，不改变已判成绩。"""
     store = _store(request)
     with store.lock:
         job = _owned(request, job_id)
@@ -502,7 +487,7 @@ def _grade_confirmed(store, job_id, state):
     try:
         job = store.get(job_id)
         questions = {q["id"]: q for q in job["exam"]["questions"]}
-        grader = Grader(llm_client=state.grader.llm, lookup=questions.get, review_backend=state.review_queue)
+        grader = Grader(lookup=questions.get, review_backend=state.review_queue)
         session = state.exam_sessions.create(job["exam"]["name"], source="paper_scan", owner_id=job.get('owner_id'))
         store.update(job_id, session_id=session["id"])
         reports = []
@@ -510,18 +495,16 @@ def _grade_confirmed(store, job_id, state):
             answers = {item["question_id"]: item["answer"] for item in sheet["items"]}
             if job["exam"].get("assessment_mode") == "correctness":
                 from grading.paper_checker import check_submission
-                report = check_submission(sheet["student_id"], questions, answers, state.grader.llm)
+                report = check_submission(sheet["student_id"], questions, answers)
             else:
                 report = grader.grade_submission(sheet["student_id"], answers, enqueue_review=False, session_id=session["id"])
-            # Static code heuristics cannot establish a handwritten program's correctness.
+            # 静态代码规则不足以判定手写程序是否正确。
             pending_ids = {x["question_id"] for x in report["needs_review"]}
             for program in report["programming"]:
                 has_dynamic = (program.get("sandbox") or {}).get("executed") and (program.get("sandbox") or {}).get("total_cases", 0) > 0
-                has_semantic = any(x.get("method") == "llm" and x.get("score") is not None
-                                   for x in program.get("dimensions", {}).values())
-                if not has_dynamic and not has_semantic and program["question_id"] not in pending_ids:
+                if not has_dynamic and program["question_id"] not in pending_ids:
                     program["pending"] = True
-                    program["note"] = "仅有静态代码检查，未获得沙箱测试或语义评分证据，请教师复核"
+                    program["note"] = "仅有静态与规则检查，未获得沙箱测试证据，请教师复核"
                     report["needs_review"].append({"question_id": program["question_id"], "qtype": "programming",
                         "answer": answers[program["question_id"]], "reason": program["note"], "auto_score": program.get("overall")})
                     pending_ids.add(program["question_id"])
@@ -539,7 +522,7 @@ def _grade_confirmed(store, job_id, state):
             report["submitted_answers"] = answers
             report["scan_source"] = {"job_id": job_id, "sheet_ids": sheet["sheet_ids"], "confirmed_by": job["owner"], "confirmed_at": job["confirmed_at"]}
             entry = state.grade_store.save_exam(sheet["student_id"], report, session["id"])
-            # Persist the repository's JSON representation, not grader dataclasses.
+            # 存储时使用仓库的 JSON 结构，而不是判分器内部的数据类。
             from fastapi.encoders import jsonable_encoder
             reports.append(jsonable_encoder(entry))
             store.update(job_id, progress=round(len(reports)/len(job["accepted_sheets"])*100))
@@ -558,7 +541,7 @@ def confirm(job_id: str, payload: Confirmation, request: Request):
         job = _owned(request, job_id)
         if job.get("kind") != "answers":
             raise HTTPException(409, "题目识别草稿应先保存为试卷")
-        # An identical retry never creates a second exam or duplicate grades.
+        # 相同的重试请求不会重复创建考试，也不会产生重复成绩。
         if job["status"] in {"grading", "done"}:
             return _public_job(job)
         if job["status"] != "review":

@@ -26,7 +26,7 @@ def test_rubric_structure():
     for d in rubric.all_dimensions():
         assert d.id and d.name and d.category and d.target_type
         assert 0 < d.weight
-        assert d.detect in ("static", "dynamic", "llm", "rule")
+        assert d.detect in ("static", "dynamic", "rule", "manual")
 
 
 def test_rubric_programming_and_short_answer():
@@ -202,12 +202,13 @@ def test_grader_programming_flow():
     assert any(item["question_id"] == "P001" for item in report["needs_review"])
 
 
-def test_grader_short_answer_pending_without_llm():
-    # 未配置 LLM 时简答题应降级为待人工，不判分
-    report = grade("S001", {"S001": "数组名是指针常量，指针是变量……"})
+def test_grader_short_answer_scored_by_rubric_rules():
+    # 简答题由评分细则规则判分：可自动判定的维度给分，主观维度转人工复核
+    report = grade("S001", {"S001": "数组名是指针常量，指针是变量，二者 sizeof 结果不同。"})
     sa = report["short_answer"][0]
-    assert sa["pending"] is True
-    assert any("S001" == nr["question_id"] for nr in report["needs_review"])
+    assert sa["dimensions"], "规则维度应给出判分结果"
+    assert sa["scoring_status"]["manual_dimensions"], "主观维度应列为待人工复核"
+    assert any(dim["method"] in ("rule", "manual") for dim in sa["dimensions"].values())
 
 
 def test_grader_unknown_question():
@@ -245,7 +246,7 @@ def test_sanitizer_detects_dangerous_code():
     from grading.sanitizer import scan_answer
     r = scan_answer('#include<stdlib.h>\nint main(){system("shutdown /s");return 0;}', "programming")
     assert r["risk_level"] == "high"
-    assert r["allow_llm"] is False
+    assert r["allow_auto_scoring"] is False
     assert any(f["type"] == "dangerous_code" for f in r["flags"])
 
 
@@ -260,7 +261,7 @@ def test_sanitizer_allows_normal_answer():
     from grading.sanitizer import scan_answer
     r = scan_answer("数组名是指针常量，指针是变量，二者 sizeof 结果不同。", "short_answer")
     assert r["risk_level"] == "safe"
-    assert r["allow_llm"] is True
+    assert r["allow_auto_scoring"] is True
 
 
 def test_grader_high_risk_not_graded():

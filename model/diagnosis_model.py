@@ -56,7 +56,7 @@ class KnowledgeAwareAttention(nn.Module):
         self.gate_w = nn.Linear(embed_dim * 3, 1)
         # 残差连接
         self.residual = nn.Linear(embed_dim, embed_dim)
-        # LayerNorm
+        # 层归一化
         self.ln = nn.LayerNorm(embed_dim)
 
     def forward(self, kp_ids: torch.Tensor,
@@ -80,8 +80,8 @@ class KnowledgeAwareAttention(nn.Module):
         neighbor_prior = self.adjacency[kp_ids]
 
         # 4. 邻居级注意力分数 alpha_ij（对所有节点 j 打分）
-        #    h_i: [B, K, 1, D], h_j: [1, 1, N+1, D] -> pair: [B, K, N+1, 2D]
-        # Split the linear projection to avoid materializing [B,K,N,2D].
+        #    h_i: [B, K, 1, D]，h_j: [1, 1, N+1, D] → 配对特征 [B, K, N+1, 2D]
+        # 拆分线性投影，避免真的生成 [B,K,N,2D] 的大张量。
         left = F.linear(kp_emb, self.attn_wa.weight[:, :self.embed_dim], self.attn_wa.bias)
         right = F.linear(all_emb, self.attn_wa.weight[:, self.embed_dim:]).view(1, 1, -1)
         alpha_logits = self.leaky_relu(left + right)  # [B, K, N+1]
@@ -91,7 +91,7 @@ class KnowledgeAwareAttention(nn.Module):
         attn_logits = torch.where(neighbor_prior > 0, attn_logits,
                                   torch.full_like(attn_logits, -1e9))
         attn_w = torch.softmax(attn_logits, dim=-1)             # [B, K, N+1]
-        # An isolated concept has no neighbors, not a uniform mixture of all concepts.
+        # 孤立知识点没有邻居，不应退化为与全部知识点均匀混合。
         attn_w = attn_w * (neighbor_prior > 0)
         attn_w = attn_w / attn_w.sum(dim=-1, keepdim=True).clamp(min=1e-8)
         # DropEdge：对注意力权重做 dropout 后重新归一化（训练时随机丢弃邻居边）
@@ -219,7 +219,7 @@ class CognitiveDiagnosisModel(nn.Module):
         return mastery  # [B, K] 每个知识点掌握概率 0~1
 
     def predict_question(self, student_ids, kp_ids, kp_mask, question_ids=None):
-        """Predict an answer separately from the neutral-item mastery estimate."""
+        """作答预测与「中性题目」掌握度估计分别计算，互不替代。"""
         mastery = self.forward(student_ids, kp_ids, kp_mask)
         denom = kp_mask.sum(dim=1).clamp(min=1)
         if self.question_aggregation == "geometric":

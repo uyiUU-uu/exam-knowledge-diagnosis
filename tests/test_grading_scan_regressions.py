@@ -14,11 +14,6 @@ from utils.auth import issue_token
 from utils.grade_store import GradeStore
 
 
-class OfflineLLM:
-    def is_available(self):
-        return False
-
-
 @pytest.fixture
 def app_state(tmp_path, monkeypatch):
     monkeypatch.setenv("AUTH_REQUIRED", "false")
@@ -32,7 +27,7 @@ def app_state(tmp_path, monkeypatch):
     app.include_router(grading.router)
     app.state.grade_store = GradeStore(str(tmp_path))
     app.state.review_queue = review_queue
-    app.state.grader = Grader(llm_client=OfflineLLM(), lookup=questions.get)
+    app.state.grader = Grader(lookup=questions.get)
     app.state.kg = SimpleNamespace(get_kp_name=lambda kp: f"KP {kp}")
     app.state._grade_jobs = {}
     app.state._grade_jobs_lock = threading.Lock()

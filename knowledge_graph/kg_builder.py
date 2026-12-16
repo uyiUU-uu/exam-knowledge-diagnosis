@@ -322,11 +322,7 @@ class KnowledgeGraph:
     def analyze_weak_roots(self, mastery_map: Dict[int, float],
                            weak_ids: List[int], threshold: float = 0.4,
                            mastered_threshold: float = 0.6, max_depth: int = 6) -> Dict:
-        """Rank prerequisite candidates, without claiming causal attribution.
-
-        Stop traversal at mastered or unobserved intermediate concepts. Only
-        bounded, supported paths may connect two weak concepts.
-        """
+        """对先修候选排序，但不声称构成因果归因；证据不足时停止遍历。"""
         from collections import deque
         W = {k for k in weak_ids if k in self.nodes and k in mastery_map
              and np.isfinite(mastery_map[k]) and mastery_map[k] < threshold}

@@ -6,15 +6,16 @@
     原始作答 → answer_parser 解析 → 内容安全扫描(sanitizer) → 卷面体检(screener)
         → 按题型分发
         ├─ 客观题  → objective_grader（确定性，100%）
-        ├─ 编程题  → code_analyzer 静态分析 + LLM 语义判分（若已配置且通过安全扫描）
-        └─ 简答题  → LLM 语义判分（若已配置且通过安全扫描），未配置则降级待人工
+        ├─ 编程题  → code_analyzer 静态检查 + 评分细则规则判分 + 沙箱用例
+        └─ 简答题  → answer_rules 评分细则规则判分，主观维度转人工
     → 汇总 + AnswerRecord（对接认知诊断）+ 知识点掌握度
     → 待人工项入复核队列（review_queue，供教师裁决与回流）
 
-LLM 未配置时系统仍可运行：客观题/编程题静态维度正常判分，
-LLM 维度与简答题标记为「待人工/待接入」，保证可分期上线。
+判分完全由确定性规则、可解释的评分细则规则与隔离沙箱用例构成，
+不依赖任何外部模型服务；评分细则无法自动判定的维度一律转结构化人工复核，
+不会静默给分。
 
-内容安全：高风险作答（危险代码 / 提示注入）不送 LLM 语义判分，直接转人工，
+内容安全：高风险作答（危险代码 / 提示注入）不自动判分，直接转人工，
 避免评分被污染；学生代码只可在已启用的隔离沙箱中执行，不在宿主机执行。
 """
 
@@ -22,13 +23,12 @@ import copy
 from typing import List, Dict, Optional, Any, Callable
 
 from data import exam_bank
-from . import code_analyzer, dimension_mapper, review_queue
+from . import code_analyzer, dimension_mapper, review_queue, answer_rules
 from .answer_parser import parse_submission, Submission
 from .objective_grader import (
     grade_objective, summarize as objective_summarize, OBJECTIVE_TYPES, GradeResult,
 )
 from .rubric import dimensions_for, TYPE_PROGRAMMING, TYPE_SHORT_ANSWER
-from .llm_client import LLMClient
 from .sanitizer import scan_submission
 from .screener import screen_items
 from .dimension_mapper import (
@@ -54,15 +54,13 @@ def default_lookup(qid: str) -> Optional[Dict]:
 
 
 class Grader:
-    def __init__(self, llm_client: Optional[LLMClient] = None,
-                 lookup: Optional[Callable[[str], Optional[Dict]]] = None, review_backend=None):
-        self.llm = llm_client if llm_client is not None else LLMClient.from_env()
+    def __init__(self, lookup: Optional[Callable[[str], Optional[Dict]]] = None, review_backend=None):
         self.lookup = lookup or default_lookup
         self.review_backend = review_backend or review_queue
 
     # ---------- 编程题 ----------
     def _grade_programming(self, student_id: str, q: Dict, code: str,
-                           allow_llm_scoring: bool = True) -> Dict:
+                           auto_scoring_allowed: bool = True) -> Dict:
         # 未作答（空白源码）先短路：否则静态分析会沿用它自己的中性默认值
         # （D003 逻辑正确性按 0.5、其余维度按 0.6 兜底），让一份空卷拿到约 0.35 分。
         # 这是凭空送分，且会经 kp_mastery 污染掌握度诊断；与客观题空白一致转人工。
@@ -76,7 +74,7 @@ class Grader:
                 "scoring_status": scoring_completeness({}, dimensions_for(TYPE_PROGRAMMING), ("D003",)),
             }
 
-        dim_scores = code_analyzer.analyze_code(code, q, include_dynamic=True, include_llm=True)
+        dim_scores = code_analyzer.analyze_code(code, q, include_dynamic=True)
         required_dims = dimensions_for(TYPE_PROGRAMMING)
         invalid_dims = _normalize_dimensions(dim_scores, required_dims)
         # 沙箱动态测试是逻辑正确性的最高优先级证据；不可用时保持原有近似策略。
@@ -112,35 +110,14 @@ class Grader:
             logical.note = f"沙箱隐藏测试：{sum(1 for item in cases if item['passed'])}/{len(cases)} 通过"
             logical.issues = [] if runner.get("passed") else ["未通过全部隐藏测试用例"]
 
-        # LLM 语义判分填充开放维度
-        # LLM 可用时，把「开放维度(llm) + 动态维度(dynamic)」一并交给 LLM 语义判分，
-        # 使逻辑正确性等核心维度得到语义评分证据（替代静态启发式近似）
-        # 安全策略：高风险作答（危险代码/提示注入）不送 LLM，仅保留静态分析结果
-        llm_dims = [d for d in required_dims if d.detect in ("llm", "dynamic")
-                    or dim_scores[d.id].score is None]
-        if allow_llm_scoring and self.llm.is_available() and llm_dims:
-            try:
-                llm_out = self.llm.score_dimensions(q, code, llm_dims)
-            except Exception:
-                llm_out = None
-            for dim_id, v in _validated_llm_output(llm_out, llm_dims).items():
-                # 动态沙箱已有逻辑正确性证据时，LLM 不得覆盖该结果。
-                if dim_id == "D003" and sandbox_logic_verified:
-                    continue
-                if dim_id in dim_scores:
-                    dim_scores[dim_id].score = v["score"]
-                    dim_scores[dim_id].method = "llm"
-                    dim_scores[dim_id].approximated = False
-                    dim_scores[dim_id].note = v.get("reason", "")
-                    if v.get("invalid"):
-                        invalid_dims.add(dim_id)
-
+        # 规则判分：dynamic 维度在无沙箱证据时仍由静态近似给分（标注 approximated），
+        # 核心逻辑维度 D003 必须由沙箱用例或人工提供证据，否则不计正式成绩。
         status = scoring_completeness(dim_scores, required_dims, ("D003",))
         status["invalid_dimensions"] = sorted(set(status["invalid_dimensions"]) | invalid_dims)
         status["complete"] = status["complete"] and not invalid_dims
         # 已评分维度保留为临时证据；完整量规和核心逻辑证据齐备后才生成正式成绩。
         provisional = programming_overall(dim_scores)
-        overall = provisional if status["complete"] and allow_llm_scoring else None
+        overall = provisional if status["complete"] and auto_scoring_allowed else None
         summary = code_analyzer.summarize_programming(dim_scores)
         summary["overall"] = overall
         record = programming_record(student_id, q, dim_scores) if overall is not None else None
@@ -155,68 +132,52 @@ class Grader:
             "scoring_status": status,
             "pending": overall is None,
             "note": (None if overall is not None else _completion_note(status)
-                     if allow_llm_scoring else "作答触发内容安全策略，保留静态证据并转人工复核"),
+                     if auto_scoring_allowed else "作答触发内容安全策略，保留静态证据并转人工复核"),
         }
 
     # ---------- 简答题 ----------
     def _grade_short_answer(self, student_id: str, q: Dict, answer: str,
-                            allow_llm_scoring: bool = True) -> Dict:
+                            auto_scoring_allowed: bool = True) -> Dict:
         sa_dims = dimensions_for(TYPE_SHORT_ANSWER)
+        auto_dims = [d for d in sa_dims if d.detect != "manual"]
+        manual_dims = [d.id for d in sa_dims if d.detect == "manual"]
+        empty_status = {**scoring_completeness({}, auto_dims), "manual_dimensions": manual_dims}
         if not (answer or "").strip():
             return {
                 "question_id": q["id"], "type": q["type"], "kp_id": q.get("kp_id"),
                 "overall": None, "dimensions": {}, "pending": True,
                 "note": "未作答（空白答案），转人工复核", "record": None, "kp_mastery": {},
-                "provisional_overall": None, "scoring_status": scoring_completeness({}, sa_dims),
+                "provisional_overall": None, "scoring_status": empty_status,
             }
-        if not allow_llm_scoring:
+        if not auto_scoring_allowed:
             return {
                 "question_id": q["id"], "type": q["type"], "kp_id": q.get("kp_id"),
                 "overall": None, "dimensions": {}, "pending": True,
-                "note": "作答触发内容安全策略（高风险），不送 LLM 语义判分，转人工复核",
+                "note": "作答触发内容安全策略（高风险），不自动判分，转人工复核",
                 "record": None, "kp_mastery": {},
-                "provisional_overall": None, "scoring_status": scoring_completeness({}, sa_dims),
+                "provisional_overall": None, "scoring_status": empty_status,
             }
-        if not self.llm.is_available():
-            return {
-                "question_id": q["id"], "type": q["type"], "kp_id": q.get("kp_id"),
-                "overall": None, "dimensions": {}, "pending": True,
-                "note": "简答题需 LLM 语义判分，当前未配置 API Key，待人工/待接入",
-                "record": None, "kp_mastery": {},
-                "provisional_overall": None, "scoring_status": scoring_completeness({}, sa_dims),
-            }
-        try:
-            llm_out = self.llm.score_short_answer(q, answer, sa_dims)
-        except Exception:
-            llm_out = None
-        llm_out = _validated_llm_output(llm_out, sa_dims)
-        dim_scores = {}
-        invalid_dims = set()
-        for d in sa_dims:
-            v = llm_out.get(d.id)
-            score = v["score"] if v else None
-            if v and v.get("invalid"):
-                invalid_dims.add(d.id)
-            dim_scores[d.id] = code_analyzer.DimensionScore(
-                d.id, d.name, d.kp_ids, score, 1.0, "llm", weight=d.weight,
-                note=v.get("reason", "") if v else "LLM 未返回该维度")
-        status = scoring_completeness(dim_scores, sa_dims)
-        status["invalid_dimensions"] = sorted(set(status["invalid_dimensions"]) | invalid_dims)
-        status["complete"] = status["complete"] and not invalid_dims
+        dim_scores = answer_rules.score_short_answer(q, answer, sa_dims)
+        status = scoring_completeness(dim_scores, auto_dims)
+        status["manual_dimensions"] = manual_dims
         provisional = weighted_average(dim_scores)
-        # 原有线性抬分没有独立人工样本依据，正式得分直接使用量规加权平均。
         overall = provisional if status["complete"] else None
         record = short_answer_record(student_id, q, overall, dim_scores=dim_scores) if overall is not None else None
         kp_m = dims_to_kp_mastery(dim_scores, q.get("kp_id"), dimension_mapper.collect_question_kps(q)) if record is not None else {}
+        if overall is None:
+            note = _completion_note(status)
+        elif manual_dims:
+            note = f"评分细则已自动判分；{len(manual_dims)} 项主观维度（{'、'.join(manual_dims)}）待人工复核"
+        else:
+            note = None
         return {
             "question_id": q["id"], "type": q["type"], "kp_id": q.get("kp_id"),
             "overall": round(overall, 4) if overall is not None else None,
             "dimensions": {k: _dim_to_dict(v) for k, v in dim_scores.items()},
             "provisional_overall": round(provisional, 4) if provisional is not None else None,
             "scoring_status": status,
-            # LLM 返回为空/异常时不再静默算 14 分，标记为待人工
             "pending": overall is None, "record": record, "kp_mastery": kp_m,
-            "note": None if overall is not None else _completion_note(status),
+            "note": note,
         }
 
     # ---------- 主入口 ----------
@@ -286,16 +247,15 @@ class Grader:
 
             elif qtype == TYPE_PROGRAMMING_Q:
                 r = self._grade_programming(student_id, q, item.answer or "",
-                                            allow_llm_scoring=not high_risk)
+                                            auto_scoring_allowed=not high_risk)
                 r["max_score"] = float(q.get("score", 1.0))
                 programming_results.append(r)
                 if high_risk:
                     needs_review.append(_review_entry(item.question_id, qtype,
                                                       _sec_reason(sec), item.answer, r.get("overall")))
                 elif r.get("pending"):
-                    # 未判分（静态分析与 LLM 都没给出有效维度）必须进复核队列：
-                    # 否则该题既不计分、又不在待办里，等于从卷面上凭空消失
-                    # （简答分支已有同样处理，此前编程分支漏了）。
+                    # 未判分（缺少有效维度证据）必须进复核队列：
+                    # 否则该题既不计分、又不在待办里，等于从卷面上凭空消失。
                     needs_review.append(_review_entry(item.question_id, qtype,
                                                       r.get("note") or "未获得有效维度评分",
                                                       item.answer, r.get("overall")))
@@ -307,7 +267,7 @@ class Grader:
 
             elif qtype == TYPE_SHORT_ANSWER_Q:
                 r = self._grade_short_answer(student_id, q, item.answer or "",
-                                             allow_llm_scoring=not high_risk)
+                                             auto_scoring_allowed=not high_risk)
                 r["max_score"] = float(q.get("score", 1.0))
                 short_answer_results.append(r)
                 if r.get("pending"):
@@ -332,7 +292,7 @@ class Grader:
 
         return {
             "student_id": str(student_id),
-            "llm_available": self.llm.is_available(),
+            "scoring_mode": "rule",
             "objective": {
                 "summary": objective_summarize(objective_results),
                 "results": [_grade_result_to_dict(r) for r in objective_results],
@@ -352,23 +312,6 @@ class Grader:
 
 
 # ==================== 序列化辅助 ====================
-
-def _validated_llm_output(output, dimensions) -> Dict:
-    """即使替换 LLM 客户端，也不能绕过评分格式和范围校验。"""
-    if not isinstance(output, dict):
-        return {}
-    result = {}
-    for dim in dimensions:
-        if dim.id not in output:
-            continue
-        item = output[dim.id]
-        if (not isinstance(item, dict) or not valid_score(item.get("score"))
-                or not isinstance(item.get("reason", ""), str)):
-            result[dim.id] = {"score": None, "reason": "该维度评分格式非法或分数不在 0~1 范围，待人工复核", "invalid": True}
-        else:
-            result[dim.id] = {"score": float(item["score"]), "reason": item.get("reason", "")}
-    return result
-
 
 def _normalize_dimensions(dim_scores: Dict, dimensions) -> set:
     invalid = set()
@@ -399,7 +342,7 @@ def _completion_note(status: Dict) -> str:
     if status.get("invalid_dimensions"):
         reasons.append("评分格式或范围非法：" + ", ".join(status["invalid_dimensions"]))
     if status.get("unverified_core_dimensions"):
-        reasons.append("核心逻辑只有静态近似，需沙箱、LLM 或人工核查：" + ", ".join(status["unverified_core_dimensions"]))
+        reasons.append("核心逻辑只有静态近似，需沙箱或人工核查：" + ", ".join(status["unverified_core_dimensions"]))
     return "；".join(reasons or ["未获得足够的有效评分证据"]) + "；已判维度保留，转人工复核"
 
 def _review_entry(question_id: str, qtype: str, reason: str, answer: Any,
@@ -457,6 +400,5 @@ def _overall_summary(obj: List[GradeResult], prog: List[Dict], sa: List[Dict]) -
 
 
 # 便捷函数
-def grade(student_id: str, answers: Dict[str, Any],
-          llm_client: Optional[LLMClient] = None) -> Dict:
-    return Grader(llm_client=llm_client).grade_submission(student_id, answers)
+def grade(student_id: str, answers: Dict[str, Any]) -> Dict:
+    return Grader().grade_submission(student_id, answers)

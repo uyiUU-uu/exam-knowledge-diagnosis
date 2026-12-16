@@ -1,4 +1,4 @@
-"""Answerable practice supply, difficulty ladders and scoped recommendations."""
+"""可作答的练习供给、难度阶梯与按范围限定的推荐。"""
 import copy
 import math
 import random
@@ -46,6 +46,21 @@ def questions(request: Request, kp_id: Optional[int] = Query(None, ge=1),
         item["kp_name"] = kg.get_kp_name(item["kp_id"])
         items.append(item)
     return {"questions": items, "count": len(items)}
+
+
+@router.get("/questions/all")
+def all_questions(request: Request):
+    """题库全量列表（不含答案），供教师布置作业时挑选题目。"""
+    require_authenticated(request)
+    kg = request.app.state.kg
+    items = []
+    for question in QUESTIONS:
+        if question["kp_id"] not in kg.nodes:
+            continue
+        item = _public_question(question)
+        item["kp_name"] = kg.get_kp_name(item["kp_id"])
+        items.append(item)
+    return {"questions": items, "total": len(items)}
 
 
 @router.get("/ladder")

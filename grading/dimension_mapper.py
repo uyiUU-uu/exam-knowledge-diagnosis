@@ -43,7 +43,7 @@ def scoring_completeness(dim_scores: Dict[str, DimensionScore], required_dimensi
                          verified_core_ids=()) -> Dict:
     """量规覆盖率与核心证据门槛，与已判维度的临时平均分分开。
 
-    默认全部量规维度必需。核心逻辑维度还需沙箱、LLM 或人工证据，静态近似
+    默认全部量规维度必需。核心逻辑维度还需沙箱或人工证据，静态近似
     可以展示但不能生成正式成绩/诊断记录。
     """
     required = list(required_dimensions)
@@ -58,7 +58,7 @@ def scoring_completeness(dim_scores: Dict[str, DimensionScore], required_dimensi
             invalid.append(dim.id)
             continue
         scored_weight += dim.weight
-        if dim.id in verified_core_ids and (ds.approximated or ds.method not in ("sandbox", "llm", "manual")):
+        if dim.id in verified_core_ids and (ds.approximated or ds.method not in ("sandbox", "rule", "manual")):
             unverified.append(dim.id)
     scored_count = len(required) - len(missing) - len(invalid)
     total_weight = sum(dim.weight for dim in required)
@@ -180,7 +180,7 @@ def weighted_average(dim_scores: Dict[str, DimensionScore]) -> Optional[float]:
 
     修复：原先「无任何已判维度」时返回 0.0，导致调用方（grader.py 简答题分支）
     把「未判分」当成「得了 0 分」，再经尺度映射后变成 14 分并写入 AnswerRecord(correct=0)。
-    即 LLM 未配置/超时/返回格式异常时，学生会静默背一个错误的低分，且不会进入人工复核。
+    即缺少可用评分证据时，学生会静默背一个错误的低分，且不会进入人工复核。
     现改为返回 None 明确表示「未判分」，由调用方决定转人工。
     """
     scored = [ds for ds in dim_scores.values() if valid_score(ds.score) and _valid_weight(ds.weight)]

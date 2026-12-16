@@ -7,8 +7,8 @@
 1. 危险/越权代码识别：主机操作类调用（system/popen/exec 系列）、fork 炸弹、
    文件删除/权限修改、关机重启、Windows API（注册表/进程创建/ShellExecute）、
    shell 命令注入片段等。系统本身从不执行学生代码，此层用于**标记风险**。
-2. 提示注入识别：作答文本中试图操纵语义判分输出的指令（"忽略以上要求""给我满分"
-   "你现在是…"等）。命中高风险的作答**不送 LLM 语义判分**，直接转人工，
+2. 提示注入识别：作答文本中试图操纵判分输出的指令（"忽略以上要求""给我满分"
+   "你现在是…"等）。命中高风险的作答**不自动判分**，直接转人工，
    避免评分被污染。
 3. 异常字符识别：零宽字符、控制字符、超长作答（可能是粘贴/攻击载荷）。
 
@@ -22,7 +22,7 @@
 - scan_text(text, kind)              -> Dict   单段文本扫描
 - scan_answer(answer, qtype)         -> Dict   按题型分派
 - scan_submission(items)             -> Dict   整卷汇总（items: [{question_id, qtype, answer}]）
-- allow_llm(result)                  -> bool   是否允许送 LLM 语义判分
+- allow_auto_scoring(result)         -> bool   是否允许自动判分
 """
 
 from typing import List, Dict, Any, Optional
@@ -116,7 +116,7 @@ def _snippet(text: str, m: re.Match, pad: int = 24) -> str:
 def scan_text(text: Any, kind: str = "text") -> Dict:
     """
     扫描单段文本。kind ∈ {text, code}，仅用于描述与文案，不影响规则集。
-    返回：{risk_level, safe, allow_llm, flags:[{type,severity,desc,snippet}], matched_count}
+    返回：{risk_level, safe, allow_auto_scoring, flags:[{type,severity,desc,snippet}], matched_count}
     """
     s = "" if text is None else str(text)
     flags: List[Dict] = []
@@ -154,7 +154,7 @@ def scan_text(text: Any, kind: str = "text") -> Dict:
         "kind": kind,
         "risk_level": level,
         "safe": level == "safe",
-        "allow_llm": level != "high",
+        "allow_auto_scoring": level != "high",
         "matched_count": len(flags),
         "flags": flags,
     }
@@ -166,9 +166,9 @@ def scan_answer(answer: Any, qtype: str = "") -> Dict:
     return scan_text(answer, kind=kind)
 
 
-def allow_llm(result: Dict) -> bool:
-    """是否允许把该作答送 LLM 语义判分（高风险=否，转人工）"""
-    return bool(result.get("allow_llm", True))
+def allow_auto_scoring(result: Dict) -> bool:
+    """是否允许自动判分（高风险=否，转人工）"""
+    return bool(result.get("allow_auto_scoring", True))
 
 
 def scan_submission(items: List[Dict]) -> Dict:

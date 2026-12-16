@@ -52,6 +52,22 @@ def require_admin(request: Request):
     return claims
 
 
+def owns_active_dataset(request: Request, teacher_id) -> bool:
+    """当前诊断版本是否由该教师导入并发布；名单归属以此为准。"""
+    metadata = getattr(request.app.state, 'model_metadata', None) or {}
+    owner = metadata.get('teacher_id')
+    return bool(owner) and str(owner) == str(teacher_id)
+
+
+def teacher_owns_active_dataset(request: Request, teacher_id, student_id) -> bool:
+    """数据集归属教师可查看名单内的全部学生，不要求学生先注册。"""
+    if not owns_active_dataset(request, teacher_id):
+        return False
+    from utils.student_id import resolve_raw_student_id
+    proc = getattr(request.app.state, 'data_processor', None)
+    return proc is not None and resolve_raw_student_id(student_id, proc) is not None
+
+
 def require_student_or_teacher(request: Request, student_id):
     claims = require_authenticated(request)
     role = claims.get("role")
@@ -62,5 +78,7 @@ def require_student_or_teacher(request: Request, student_id):
     if role == "teacher":
         from api.routers.auth import teacher_can_access_student
         if teacher_can_access_student(str(claims["sub"]), str(student_id)):
+            return claims
+        if teacher_owns_active_dataset(request, claims.get("sub"), student_id):
             return claims
     raise HTTPException(403, "只能访问本人或所属班级的学习数据")

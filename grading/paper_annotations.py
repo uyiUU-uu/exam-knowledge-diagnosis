@@ -1,8 +1,4 @@
-"""Trusted, student-scoped provenance for annotations on an original exam scan.
-
-No image contents are inferred here. Coordinates are observations from OCR or
-explicit teacher corrections; a missing location always remains missing.
-"""
+"""原卷扫描批注的可信溯源：按学生隔离，不接触图像内容。"""
 import copy
 import math
 import re
@@ -12,7 +8,7 @@ from utils.student_id import parse_student_id
 
 
 def valid_bbox(value):
-    """Return a normalized rectangle or None; booleans/strings are not numbers."""
+    """返回归一化矩形或 None；布尔值与字符串都不算数字。"""
     if (not isinstance(value, (list, tuple)) or len(value) != 4 or
             any(isinstance(v, bool) or not isinstance(v, (int, float)) or
                 not math.isfinite(v) or not 0 <= v <= 1 for v in value)):
@@ -34,17 +30,12 @@ def _identifier(value, pattern):
 def _item_regions(item):
     if "regions" in item:
         return item["regions"] if isinstance(item["regions"], list) else []
-    # Read legacy OCR without inventing rectangles for unlocated answers.
+    # 兼容读取旧版识别结果，但绝不为未定位的作答凭空生成矩形框。
     return [{"page_id": item.get("page_id"), "bbox": item.get("bbox")}]
 
 
 def build_paper_context(job, report, question_id, kp_names=None):
-    """Resolve an immutable report to this student's pages and current notes.
-
-    Reports are already authorization-checked by callers. This function still
-    verifies the job/session/sheet/student chain before disclosing page IDs.
-    Returns None when provenance is missing, inconsistent, or ambiguous.
-    """
+    """把不可变报告解析为该学生的页面与当前批注；报告一律视为只读。"""
     if not isinstance(job, dict) or not isinstance(report, dict):
         return None
     job_id = job.get("id")
@@ -89,8 +80,8 @@ def build_paper_context(job, report, question_id, kp_names=None):
                 set(s.get("sheet_ids") or []) == set(sheet_ids)]
     if job.get("accepted_sheets") and len(accepted) != 1:
         return None
-    # Accepted confirmation also supports legacy jobs where original OCR had
-    # the wrong/missing student number and no confirmed_sheets snapshot exists.
+    # 已确认的订正也兼容旧任务：当时原始识别可能学号错误或缺失，
+    # 且没有 confirmed_sheets 快照。
     if any(_student(sheet.get("student_id")) != student for sheet in selected):
         if job.get("confirmed_sheets") or len(accepted) != 1:
             return None
@@ -100,8 +91,8 @@ def build_paper_context(job, report, question_id, kp_names=None):
         if confirmed_answer != (report.get("submitted_answers") or {}).get(question_id):
             return None
     elif job.get("confirmed_sheets"):
-        # A confirmed snapshot without its matching accepted grading payload
-        # cannot establish which correction actually produced this report.
+        # 已确认快照若缺少与之匹配的批改结果，
+        # 就无法证明是哪次订正生成了该报告。
         return None
     pages = {}
     for page in job.get("pages", []):
@@ -111,8 +102,8 @@ def build_paper_context(job, report, question_id, kp_names=None):
             return None
         pages[page["id"]] = {key: page.get(key) for key in ("id", "width", "height")}
     allowed = {pid for sheet in selected for pid in sheet.get("page_ids", []) if pid in pages}
-    # A page assigned to a different student's sheet is unsafe even if a
-    # corrupted record also lists it on the selected student's sheet.
+    # 若某页被指派的学号与该生不一致，即使记录损坏后仍出现在该生名下，
+    # 也视为不安全。
     for sheet in sheets:
         if not isinstance(sheet, dict) or sheet.get("id") in sheet_ids:
             continue
@@ -143,8 +134,8 @@ def build_paper_context(job, report, question_id, kp_names=None):
             override = overrides.get(pid) or {}
             note = str(override.get("note") or "")[:2000].strip()
             corrected = valid_bbox(override.get("bbox"))
-            # A note-only override restores observed OCR locations; null never
-            # creates a rectangle where neither source supplied one.
+            # 仅批注覆盖时恢复识别到的位置；原始位置为空则绝不生成矩形框。
+            # 空值与缺省都表示「没有位置证据」。
             boxes = [corrected] if corrected is not None else (observed.get(pid) or [None])
             for box in boxes:
                 candidate = {"page_id": pid, "bbox": box, "note": note}

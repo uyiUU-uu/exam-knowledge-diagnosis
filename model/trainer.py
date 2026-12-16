@@ -193,7 +193,7 @@ class ModelTrainer:
             else:
                 no_improve_count += 1
 
-            # Early stopping
+            # 早停
             if no_improve_count >= patience:
                 print(f"Early stopping at epoch {epoch} (no improvement for {patience} epochs)")
                 break
@@ -253,7 +253,7 @@ class ModelTrainer:
         val_dataset = AnswerDataset(*test_data)
         val_loader = DataLoader(val_dataset, batch_size=64, shuffle=False)
 
-        # RMSE
+        # 均方根误差
         all_preds = []
         all_labels = []
         with torch.no_grad():

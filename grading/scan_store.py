@@ -1,4 +1,4 @@
-"""Private, restart-safe scan drafts for the single-process deployment."""
+"""单进程部署下的私有、可重启恢复的扫描草稿存储。"""
 import copy
 import json
 import os
@@ -17,7 +17,7 @@ class ScanStore:
         self.root = Path(directory)
         self.root.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
-        # A killed worker cannot still be processing a persisted draft.
+        # 已终止的进程不可能还在处理已持久化的草稿。
         for path in self.root.glob("job_*.json"):
             with self.lock:
                 item = self.get(path.stem)

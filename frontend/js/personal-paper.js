@@ -18,7 +18,7 @@
         return questions.filter(q => String(q.annotation?.page_id ?? q.page_id) === String(pageId) && validBox(q.annotation?.bbox ?? q.bbox)).map(q => ({id:String(q.id),label:text(q.label || q.id),bbox:(q.annotation?.bbox ?? q.bbox).slice(),selected:String(q.id) === String(currentId),verdict:outcomes[q.checking?.verdict] ? q.checking.verdict : 'uncertain',note:text(q.annotation?.note)}));
     }
     function confirmationQuestions(questions) {
-        if (!questions.length) throw new Error('没有识别出题目，请换一张清晰图片重新上传。');
+        if (!questions.length) throw new Error('尚未录入题目，请点击「新增一题」对照原卷逐题录入后再检查。');
         return questions.map((q,index) => {
             if (!text(q.stem).trim()) throw new Error(`请补全第 ${q.label || index+1} 题的题干与要求。`);
             if (q.bbox != null && !validBox(q.bbox)) throw new Error(`第 ${q.label || index+1} 题的位置无效，请修正题框。`);
@@ -26,13 +26,17 @@
         });
     }
     function questionMarkup(q,review) {
-        if (!q) return '<p class="pp-muted">尚无题目。请核对图片后重新上传。</p>';
+        if (!q) return '<p class="pp-muted">尚无题目。请点击「新增一题」对照原卷逐题录入题干与作答。</p>';
         const verdict=outcomes[q.checking?.verdict] ? q.checking.verdict : 'uncertain';
         const optionFields=Object.entries(q.options || {}).map(([key,value]) => review ? `<label>选项 ${escape(key)}<textarea rows="2" data-pp-option="${escape(key)}">${escape(text(value))}</textarea></label>` : `<p><b>${escape(key)}.</b> ${escape(text(value))}</p>`).join('');
+        const typeNames={single_choice:'单选',multi_choice:'多选',judge:'判断',fill:'填空',programming:'编程',short_answer:'简答'};
+        const typeField=review ? `<label>题型<select data-pp-field="type">${Object.entries(typeNames).map(([value,name])=>`<option value="${value}" ${(q.type||'short_answer')===value ? 'selected' : ''}>${name}</option>`).join('')}</select></label>` : '';
+        const choiceFields=review && ['single_choice','multi_choice'].includes(q.type) && !optionFields
+            ? ['A','B','C','D'].map(key=>`<label>选项 ${key}<textarea rows="2" data-pp-option="${key}"></textarea></label>`).join('') : '';
         const warnings=(q.warnings || []).map(w => `<p class="pp-warning">${escape(text(w))}</p>`).join('')
             +(review && q.incomplete ? `<label class="pp-warning"><input type="checkbox" data-pp-complete ${q.content_complete ? 'checked' : ''}>我已补齐跨页题目的完整题干与作答；未补齐时保留为暂时无法判断。</label>` : '');
         return `<h3>第 ${escape(q.label || q.id)} 题 ${review ? '' : `<span class="pp-tag ${verdict}">${outcomes[verdict]}</span>`}</h3>${warnings}
-            ${review ? `<label>题干与题目要求<textarea rows="5" data-pp-field="stem">${escape(q.stem)}</textarea></label>${optionFields}<label>识别到的学生作答<textarea rows="5" data-pp-field="student_answer" spellcheck="false">${escape(text(q.student_answer))}</textarea></label><details class="pp-reference"><summary>补充参考答案（选填）</summary><p class="pp-muted">只填写题目要求或可靠材料中的答案；不要将学生作答当作参考答案。无需评分标准。</p><textarea aria-label="参考答案（选填）" rows="3" data-pp-field="reference_answer">${escape(text(q.reference_answer))}</textarea></details>` : `<details><summary>题干与要求</summary><pre>${escape(q.stem)}</pre>${optionFields}</details><h4>我的原始作答</h4><pre>${escape(text(q.student_answer) || '（空白作答）')}</pre><h4>判断依据</h4><p>${escape(q.checking?.reason || '尚无可靠判断依据，请对照原卷确认。')}</p>${q.checking?.correction ? `<details><summary>${q.checking.reference_origin === 'model_derived' ? '查看模型推导的纠正建议' : '查看纠正建议'}</summary><pre>${escape(text(q.checking.correction))}</pre></details>` : ''}<div class="pp-discuss"><h4>围绕框里的这道题，一起讨论</h4><p>对照原卷逐步讲解，可以连续追问，也可以修改答案后再检查。</p><button type="button" class="primary" data-pp-action="discuss">进入一对一答疑</button></div>`}`;
+            ${review ? `${typeField}<label>题干与题目要求<textarea rows="5" data-pp-field="stem">${escape(q.stem)}</textarea></label>${optionFields}${choiceFields}<label>识别到的学生作答<textarea rows="5" data-pp-field="student_answer" spellcheck="false">${escape(text(q.student_answer))}</textarea></label><details class="pp-reference"><summary>补充参考答案（选填）</summary><p class="pp-muted">只填写题目要求或可靠材料中的答案；不要将学生作答当作参考答案。无需评分标准。</p><textarea aria-label="参考答案（选填）" rows="3" data-pp-field="reference_answer">${escape(text(q.reference_answer))}</textarea></details>` : `<details><summary>题干与要求</summary><pre>${escape(q.stem)}</pre>${optionFields}</details><h4>我的原始作答</h4><pre>${escape(text(q.student_answer) || '（空白作答）')}</pre><h4>判断依据</h4><p>${escape(q.checking?.reason || '尚无可靠判断依据，请对照原卷确认。')}</p>${q.checking?.correction ? `<details><summary>${q.checking.reference_origin === 'model_derived' ? '查看推导的纠正建议' : '查看纠正建议'}</summary><pre>${escape(text(q.checking.correction))}</pre></details>` : ''}`}`;
     }
     if (typeof module !== 'undefined' && module.exports) module.exports={escape,validBox,dragBox,marksFor,confirmationQuestions,questionMarkup};
     if (typeof document === 'undefined') return;
@@ -70,14 +74,14 @@
     function error(message){if($('pp-error'))$('pp-error').textContent=message;}
     function current(){return state.questions.find(q=>String(q.id)===state.currentId) || state.questions[0];}
     function shell(){
-        root.innerHTML=`<div class="pp-intro"><span class="pp-eyebrow">原卷纠错 · 一对一答疑</span><h2>上传写完的试卷，一起弄懂每道题</h2><p>上传答卷 → 核对识别 → 原卷纠错 → 对照题框讨论。只检查对错，不计分；不需要先建考试或填写学号。</p></div><div id="pp-error" role="alert"></div><section class="pp-upload"><h3>上传我的答卷</h3><p id="pp-capability" class="pp-muted" role="status">正在检查识别与纠错能力…</p><label for="pp-files">答卷图片或扫描 PDF（可多页）</label><input id="pp-files" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple><div class="pp-row"><button type="button" class="primary" data-pp-action="upload">上传并识别</button><span id="pp-files-note" class="pp-muted">请保留完整题干、题目要求与学生作答。</span></div></section><details class="pp-history"><summary>继续最近的答卷</summary><div id="pp-history-list">正在加载…</div><button type="button" data-pp-action="history">刷新记录</button></details><div id="pp-job"></div>`;
+        root.innerHTML=`<div class="pp-intro"><span class="pp-eyebrow">原卷纠错 · 逐题核对</span><h2>上传写完的试卷，一起弄懂每道题</h2><p>上传答卷 → 核对识别 → 原卷纠错 → 对照题框查看依据。只检查对错，不计分；不需要先建考试或填写学号。</p></div><div id="pp-error" role="alert"></div><section class="pp-upload"><h3>上传我的答卷</h3><p id="pp-capability" class="pp-muted" role="status">正在检查识别与纠错能力…</p><label for="pp-files">答卷图片或扫描 PDF（可多页）</label><input id="pp-files" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple><div class="pp-row"><button type="button" class="primary" data-pp-action="upload">上传并识别</button><span id="pp-files-note" class="pp-muted">请保留完整题干、题目要求与学生作答。</span></div></section><details class="pp-history"><summary>继续最近的答卷</summary><div id="pp-history-list">正在加载…</div><button type="button" data-pp-action="history">刷新记录</button></details><div id="pp-job"></div>`;
     }
     function capability(){
         const node=$('pp-capability');if(!node)return;
         const s=state.status;
-        node.textContent=!s ? '暂时无法读取服务状态，请刷新后重试。' : !s.vision_available ? `当前尚不能自动识题：${s.vision_reason || s.reason || '未配置视觉模型，请管理员在 AI 讲解的模型配置中配置识题服务。'}` : !s.checking_available ? '可以识题；独立纠错模型尚未就绪。无法可靠判断的题目会保留为“暂时无法判断”。' : '可识别原卷并独立检查对错。参考答案选填；讲解设置不参与判断对错。';
-        node.classList.toggle('pp-warning',!s?.vision_available || !s?.checking_available);
-        const upload=root.querySelector('[data-pp-action="upload"]');if(upload)upload.disabled=state.pending || !s?.vision_available;
+        node.textContent=!s ? '暂时无法读取服务状态，请刷新后重试。' : '上传原卷后对照页面逐题录入题干与作答；系统只按参考答案核对客观题对错，编程题与简答题保留作答供人工对照。';
+        node.classList.toggle('pp-warning',!s?.pdf_available);
+        const upload=root.querySelector('[data-pp-action="upload"]');if(upload)upload.disabled=state.pending;
     }
     async function history(){
         const data=await request('/jobs');const list=$('pp-history-list');if(!list)return;
@@ -131,7 +135,7 @@
         const review=job.status==='review',done=job.status==='done',q=current();
         state.drawing=false;
         const errors=[...(job.errors || []),...(job.warnings || [])].map(x=>`<p class="pp-warning">${escape(text(x))}</p>`).join('');
-        box.innerHTML=`<section class="pp-task"><header class="pp-task-header"><div><span class="pp-eyebrow">当前答卷 · 不计分纠错</span><h3>${escape(stages[job.status] || job.status)}</h3></div><button type="button" data-pp-action="refresh">刷新当前答卷</button></header>${errors}${!review && !done ? `<p role="status">${job.status==='failed' ? escape(job.error || '处理失败，请检查服务配置或重新上传清晰图片。') : '请稍候，任务完成后会自动显示。'}</p>` : ''}${review || done ? `<p class="pp-guide">${review ? '请逐题核对题干、要求与实际作答。识别有误时在右侧修改，确认全部题目后再检查对错。' : '点击原卷题框或题号查看依据，再进入一对一答疑。暂时无法判断不代表答错。'}</p><nav class="pp-question-nav" aria-label="原卷题目">${state.questions.map(item=>`<button type="button" data-pp-action="select" data-id="${escape(item.id)}" class="${String(item.id)===state.currentId ? 'selected' : ''}" ${String(item.id)===state.currentId ? 'aria-current="true"' : ''}>第 ${escape(item.label || item.id)} 题${done ? ` · ${outcomes[item.checking?.verdict] || outcomes.uncertain}` : ''}</button>`).join('')}</nav><div class="pp-columns"><section class="pp-original" aria-label="上传的原始答卷"><div class="pp-row"><h3>原始答卷</h3><label>页码<select id="pp-page">${(job.pages || []).map((p,i)=>`<option value="${escape(p.id)}" ${String(p.id)===state.pageId ? 'selected' : ''}>第 ${i+1} 页 · ${escape(p.filename || '')}</option>`).join('')}</select></label><label>缩放<select id="pp-zoom"><option value="100">100%</option><option value="125">125%</option><option value="150">150%</option><option value="200">200%</option></select></label></div><p id="pp-paper-hint" class="pp-muted" role="status">${q && !validBox(q.annotation?.bbox ?? q.bbox) ? '本题没有可靠题框，请手动框选完整题目。' : '点击题框切换题目；右侧可修正位置并保存批注。'}</p><div class="pp-image-scroll"><div id="pp-image" class="pp-image"><p>正在读取原卷…</p></div></div><div id="pp-paper-notes" class="pp-paper-notes"></div></section><aside class="pp-question" aria-label="当前题目与作答">${questionMarkup(q,review)}${annotationMarkup(q)}</aside></div>${review ? `<div class="pp-confirm"><label><input id="pp-confirm" type="checkbox">我已核对全部题干、题目要求与学生作答；选填的参考答案来自可靠材料。</label><button type="button" class="primary" data-pp-action="confirm">确认识别并检查对错</button></div>` : ''}` : ''}</section>`;
+        box.innerHTML=`<section class="pp-task"><header class="pp-task-header"><div><span class="pp-eyebrow">当前答卷 · 不计分纠错</span><h3>${escape(stages[job.status] || job.status)}</h3></div><button type="button" data-pp-action="refresh">刷新当前答卷</button></header>${errors}${!review && !done ? `<p role="status">${job.status==='failed' ? escape(job.error || '处理失败，请检查服务配置或重新上传清晰图片。') : '请稍候，任务完成后会自动显示。'}</p>` : ''}${review || done ? `<p class="pp-guide">${review ? '请逐题核对题干、要求与实际作答。识别有误时在右侧修改，确认全部题目后再检查对错。' : '点击原卷题框或题号查看判断依据。暂时无法判断不代表答错。'}</p><nav class="pp-question-nav" aria-label="原卷题目">${state.questions.map(item=>`<button type="button" data-pp-action="select" data-id="${escape(item.id)}" class="${String(item.id)===state.currentId ? 'selected' : ''}" ${String(item.id)===state.currentId ? 'aria-current="true"' : ''}>第 ${escape(item.label || item.id)} 题${done ? ` · ${outcomes[item.checking?.verdict] || outcomes.uncertain}` : ''}</button>`).join('')}</nav>${review ? '<button type="button" class="pp-add" data-pp-action="add-question">＋ 新增一题（对照原卷录入）</button>' : ''}<div class="pp-columns"><section class="pp-original" aria-label="上传的原始答卷"><div class="pp-row"><h3>原始答卷</h3><label>页码<select id="pp-page">${(job.pages || []).map((p,i)=>`<option value="${escape(p.id)}" ${String(p.id)===state.pageId ? 'selected' : ''}>第 ${i+1} 页 · ${escape(p.filename || '')}</option>`).join('')}</select></label><label>缩放<select id="pp-zoom"><option value="100">100%</option><option value="125">125%</option><option value="150">150%</option><option value="200">200%</option></select></label></div><p id="pp-paper-hint" class="pp-muted" role="status">${q && !validBox(q.annotation?.bbox ?? q.bbox) ? '本题没有可靠题框，请手动框选完整题目。' : '点击题框切换题目；右侧可修正位置并保存批注。'}</p><div class="pp-image-scroll"><div id="pp-image" class="pp-image"><p>正在读取原卷…</p></div></div><div id="pp-paper-notes" class="pp-paper-notes"></div></section><aside class="pp-question" aria-label="当前题目与作答">${questionMarkup(q,review)}${annotationMarkup(q)}</aside></div>${review ? `<div class="pp-confirm"><label><input id="pp-confirm" type="checkbox">我已核对全部题干、题目要求与学生作答；选填的参考答案来自可靠材料。</label><button type="button" class="primary" data-pp-action="confirm">确认识别并检查对错</button></div>` : ''}` : ''}</section>`;
         if(review || done)showImage().catch(e=>{if(e.name!=='AbortError')error(e.message);});
     }
     function paintMarks(){
@@ -186,6 +190,15 @@
         },history,open:button=>openJob(button.dataset.id),refresh:()=>openJob(state.job.id),
         select:button=>{state.currentId=String(button.dataset.id);const q=current();state.pageId=String(annotation(q)?.page_id ?? q.page_id ?? state.pageId);renderJob();},
         'return-page':()=>{state.pageId=String(current().page_id);renderJob();},
+        'add-question':()=>{
+            const used=new Set(state.questions.map(item=>String(item.id)));let index=1;
+            while(used.has(`q${String(index).padStart(3,'0')}`))index++;
+            const qid=`q${String(index).padStart(3,'0')}`;
+            const page=state.pageId || state.job.pages?.[0]?.id || 'p001';
+            state.questions.push({id:qid,label:String(state.questions.length+1),type:'single_choice',stem:'',options:{},student_answer:'',reference_answer:'',page_id:page,bbox:null,confidence:0,warnings:[],incomplete:false,content_complete:true});
+            state.currentId=qid;renderJob();
+            const stem=root.querySelector('[data-pp-field="stem"]');if(stem)stem.focus();
+        },
         confirm:async()=>{
             if(!$('pp-confirm').checked)throw new Error('请先核对全部识别内容，并勾选确认。');
             const questions=confirmationQuestions(state.questions),id=state.job.id;
@@ -205,9 +218,8 @@
                 const saved=(job.questions || []).find(item=>String(item.id)===qid);if(saved)q.annotation=copy(saved.annotation || a);
                 state.job=job;renderJob();
             }else setJob(job);
-            if($('pp-annotation-status'))$('pp-annotation-status').textContent='题框与批注已保存，答疑时会同步展示。';
-        },
-        discuss:()=>{if(typeof window.LiveLesson?.startPaperQuestion!=='function')throw new Error('答疑模块未加载，请刷新页面。');return window.LiveLesson.startPaperQuestion(state.job.id,current().id);}
+            if($('pp-annotation-status'))$('pp-annotation-status').textContent='题框与批注已保存，会随原卷一起展示。';
+        }
     };
     root.addEventListener('click',async event=>{
         if(suppressPaperClick && $('pp-image')?.contains(event.target)){suppressPaperClick=false;return;}
@@ -226,6 +238,7 @@
     root.addEventListener('change',event=>{
         const input=event.target;
         if(input.id==='pp-page'){state.pageId=input.value;state.drawing=false;renderJob();}
+        else if(input.dataset.ppField==='type'){const q=current();if(q){q.type=input.value;q.options=q.options || {};}renderJob();}
         else if(input.id==='pp-zoom'){$('pp-image').style.width=input.value+'%';}
         else if(input.id==='pp-files'){$('pp-files-note').textContent=input.files?.length ? `已选择 ${input.files.length} 个文件` : '请保留完整题干、题目要求与学生作答。';}
     });

@@ -60,18 +60,25 @@ def test_namespaces_are_disjoint():
 
 
 def test_registry_scale():
-    """注册表规模锚点：总数 = 练习库 + 16 批改库 + 800 考试原始题号。
+    """注册表规模锚点：总数 = 练习库 + 16 批改库 + 考试集原始题号。
 
-    练习库数量从题库**动态推导**（内容会持续补齐），批改库 16 与
-    考试集 800 属外部数据，作为固定锚点。
+    练习库数量从题库**动态推导**（内容会持续补齐），批改库 16 固定，
+    考试集题号来自脱敏演示成绩数据（data/c_exam_data.csv），随数据同步。
     """
+    import csv
+
     from utils.question_bank import QUESTIONS
+
+    csv_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            "data", "c_exam_data.csv")
+    with open(csv_path, encoding="utf-8-sig") as f:
+        examset = len({str(row["question_id"]).strip() for row in csv.DictReader(f)})
 
     st = item_master.stats()
     assert st["by_source"]["practice"]["total"] == len(QUESTIONS)
     assert st["by_source"]["exambank"]["total"] == 16
-    assert st["by_source"]["examset"]["total"] == 800
-    assert st["total_items"] == len(QUESTIONS) + 16 + 800
+    assert st["by_source"]["examset"]["total"] == examset
+    assert st["total_items"] == len(QUESTIONS) + 16 + examset
     # 只有具备题干的题才可被推荐（考试原始题号无内容）
     assert st["recommendable"] == st["by_source"]["practice"]["with_content"] \
         + st["by_source"]["exambank"]["with_content"]
@@ -274,14 +281,38 @@ def test_recommend_prereq_constraint(rec, kg):
     assert chk["prereq_violations"] == []
 
 
-def test_recommend_same_kp_run_and_diversity(rec):
-    """硬约束②③：同 KP 连排不超过 2；知识点多样性达标。"""
-    kps = [it["kp_id"] for it in rec["items"]]
-    run = best = 1
-    for i in range(1, len(kps)):
-        run = run + 1 if kps[i] == kps[i - 1] else 1
-        best = max(best, run)
-    assert best <= recommender.MAX_SAME_KP_RUN
+def _forced_run_violations(items, kg):
+    """校验「同 KP 连排超限」是否确属先修强制。
+
+    在完整重排序列上逐题推进：某题使同一 KP 连排超过 MAX_SAME_KP_RUN 时，
+    若此时仍存在其它「先修已排空且有剩余题」的 KP，则说明重排本可换人，
+    属于可优化的破例，记一次违规。
+    """
+    remaining = {}
+    for it in items:
+        remaining[it["kp_id"]] = remaining.get(it["kp_id"], 0) + 1
+    violations, last, run = [], None, 0
+    for idx, it in enumerate(items):
+        kp = it["kp_id"]
+        run = run + 1 if kp == last else 1
+        if run > recommender.MAX_SAME_KP_RUN:
+            ready = [cand for cand, left in remaining.items()
+                     if left > 0 and cand != kp
+                     and all(remaining.get(anc, 0) == 0
+                             for anc in set(kg.get_prerequisites_closure(cand)))]
+            if ready:
+                violations.append((idx, kp, sorted(ready)))
+        remaining[kp] -= 1
+        last = kp
+    return violations
+
+
+def test_recommend_same_kp_run_and_diversity(rec, kg):
+    """硬约束②③：同 KP 连排不超过 2（破例须为先修强制）；知识点多样性达标。"""
+    full = recommender.recommend("1", item_stats.student_mastery_proxy("1"), kg,
+                                 limit=max(rec["candidate_item_count"], 10),
+                                 policy="weighted_v1")
+    assert _forced_run_violations(full["items"], kg) == []
     assert rec["distinct_kp"] >= min(recommender.MIN_DISTINCT_KP, rec["candidate_kp_count"])
     assert rec["diversity_ok"] is True
 
@@ -304,7 +335,6 @@ def test_rerank_hard_invariants_across_students(kg):
     2) 连排破例的 KP 必须是其余候选 KP 的祖先（即破例确属强制，而非重排偷懒）。
     """
     students = [str(i) for i in range(1, 41)]
-    forced, checked = 0, 0
     for sid in students:
         mastery = item_stats.student_mastery_proxy(sid)
         rec = recommender.recommend(sid, mastery, kg, limit=10, policy="weighted_v1")
@@ -314,34 +344,12 @@ def test_rerank_hard_invariants_across_students(kg):
             f"学生 {sid} 出现先修违规：{chk['prereq_violations'][:3]}")
         assert chk["diversity_ok"], f"学生 {sid} 知识点多样性不足"
 
-        if chk["same_kp_run_ok"]:
-            continue
-        checked += 1
-
-        pool, _ = recommender.candidate_kps(kg, mastery)
-        pool_set = {int(k) for k in pool}
-        kps = [it["kp_id"] for it in rec["items"]]
-        run = best = 1
-        offender = kps[0]
-        for i in range(1, len(kps)):
-            if kps[i] == kps[i - 1]:
-                run += 1
-                if run > best:
-                    best, offender = run, kps[i]
-            else:
-                run = 1
-
-        others = [y for y in pool_set if y != offender]
-        gated = [y for y in others
-                 if offender in set(kg.get_prerequisites_closure(y))]
-        # 允许极少数候选已在破例发生前被取完，故留 10% 松弛
-        assert gated and len(gated) >= len(others) * 0.9, (
-            f"学生 {sid} 的 KP{offender} 连排 {best} 超限，却只卡住 "
-            f"{len(gated)}/{len(others)} 个候选 KP —— 多数候选本可插入，"
-            f"说明这是重排可优化的情形，不该破例")
-        forced += 1
-
-    assert forced >= 0        # 破例可能为 0；关键是上面的强制性断言
+        # 用完整重排序列复核：连排破例必须确属「当时只有该 KP 可选」
+        full = recommender.recommend(sid, mastery, kg,
+                                     limit=max(rec["candidate_item_count"], 10),
+                                     policy="weighted_v1")
+        assert _forced_run_violations(full["items"], kg) == [], (
+            f"学生 {sid} 存在可优化的同 KP 连排破例")
 
 
 def test_recommend_ladder_start_levels_valid(rec):

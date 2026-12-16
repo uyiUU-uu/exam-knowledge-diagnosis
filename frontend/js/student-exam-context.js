@@ -50,7 +50,7 @@
                     throw new Error(error.detail || '考试加载失败（HTTP ' + response.status + '）');
                 }
                 const data = await response.json();
-                // A logout/account switch invalidates even an already-running response.
+                // 登出或切换账号后，即使请求已经发出也要作废其结果。
                 if (requestRevision !== revision || authContext !== currentAuthContext() || owner !== account() || !isStudent()) return null;
                 sessions = (Array.isArray(data.sessions) ? data.sessions : []).filter(s => s && s.id);
                 loadedFor = owner;
@@ -77,7 +77,7 @@
     async function select(id) {
         if (!sessions.some(s => String(s.id) === String(id))) return;
         activate(id);
-        // Discard unfinished questions when the exam context changes.
+        // 考试上下文变化时，丢弃尚未完成的题目。
         resetPracticeState();
         return reloadCurrent();
     }

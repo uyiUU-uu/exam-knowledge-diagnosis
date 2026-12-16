@@ -166,34 +166,6 @@ def test_arbitrary_page_without_provider_is_explicit_manual():
     result = scan.recognize_page(scan._png(Image.new("RGB", (800, 1000), "white")),
                                  [{"id": "Q1", "type": "fill"}], "exam-test")
     assert result["method"] == "manual"
-    assert result["items"] == []
-    assert "未配置" in result["warnings"][0]
-
-
-def test_vision_transcription_does_not_see_standards_or_repair_code(monkeypatch):
-    source = "int main(){\n  printf([?]);\nreturn 0\n}"
-    def fake_vision(pages, instruction):
-        assert "TOP_SECRET_STANDARD" not in instruction
-        return {"student_id": "S001", "items": [
-            {"question_id": "P1", "answer": source, "confidence": .99, "bbox": [0.1,0.2,0.8,0.9]},
-            {"question_id": "P1", "answer": "duplicate", "confidence": 1},
-            {"question_id": "UNKNOWN", "answer": "made up", "confidence": 1}]}, ""
-    monkeypatch.setattr(scan, "_vision_json", fake_vision)
-    result = scan._vision_answers(b"stub", [{"id":"P1", "type":"programming", "answer":"TOP_SECRET_STANDARD"}])
-    assert len(result["items"]) == 1
-    assert result["items"][0]["answer"] == source
-    assert result["items"][0]["confidence"] <= .4
-    assert len(result["warnings"]) == 2
-
-
-def test_exam_draft_missing_standards_stay_blank(monkeypatch):
-    monkeypatch.setattr(scan, "_vision_json", lambda *args: ({"name": "期中测试", "questions": [
-        {"id": "1", "type": "fill", "stem": "int 的含义是什么？", "score": "NaN"},
-        {"id": "1", "type": "programming", "stem": "编写循环。", "test_cases": [{"input": "invented"}]}]}, ""))
-    result = scan.recognize_exam([b"stub"])
-    assert len(result["questions"]) == 2
-    assert result["questions"][0]["id"] != result["questions"][1]["id"]
-    assert all(q["answer"] == q["ref"] == "" for q in result["questions"])
-    assert all(q["test_cases"] == [] for q in result["questions"])
-    assert result["questions"][0]["score"] == 1
-    assert result["warnings"]
+    assert result["items"][0]["question_id"] == "Q1"
+    assert result["items"][0]["answer"] == ""
+    assert "人工录入" in result["warnings"][0]

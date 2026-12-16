@@ -19,13 +19,14 @@ def test_add_record_builds_mapping():
 
 
 def test_load_from_csv_record_count(dp):
-    assert len(dp.records) == 75600
+    # 脱敏演示数据集：120 名学生 × 80 道题，每人作答整份试卷
+    assert len(dp.records) == 9600
 
 
 def test_student_and_question_maps(dp):
-    assert len(dp.student_map) == 252
+    assert len(dp.student_map) == 120
     # 题号去重后的题目数
-    assert len(dp.question_map) == 800
+    assert len(dp.question_map) == 80
 
 
 def test_build_training_data_shape(dp):

@@ -20,6 +20,7 @@ from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, Depends, Path, HTTPException, Request
 from pydantic import BaseModel
 import numpy as np
+from contextlib import nullcontext
 from datetime import datetime, timezone
 
 router = APIRouter(prefix="/api", tags=["Diagnosis & Recommendation"])
@@ -45,7 +46,8 @@ def get_device(request: Request):
 
 # 依赖：学号解析
 from utils.student_id import resolve_sid
-from api.security import require_student_or_teacher, require_teacher
+from api.security import (require_authenticated, require_student_or_teacher, require_teacher,
+                          owns_active_dataset, same_student_id)
 from utils.remediation_tasks import tasks
 from utils.diagnosis_state import model_metadata, require_ready, internal_student_id
 
@@ -143,11 +145,11 @@ def _build_heatmap_data(details: List[Dict]) -> Dict:
 
 @router.get("/students")
 def get_students(request: Request):
-    """获取所有学生列表"""
+    """获取名单内全部学生，并标注账号是否已注册、是否待审核"""
     require_teacher(request)
     dp = get_data_processor(request)
     if dp and len(dp.records) > 0:
-        students = _visible_students(request)
+        students = _roster_rows(request)
         return {"students": students, "total": len(students)}
     else:
         return {"students": [], "total": 0, "message": "请先上传成绩数据"}
@@ -220,13 +222,17 @@ def get_class_stats(request: Request):
         return {"message": "请先上传成绩数据"}
 
     all_kp_ids = kg.get_all_kp_ids()
-    visible = _visible_students(request)
+    visible = _roster_rows(request)
+    # 名单以数据集为准；注册/审核只作标注，不改变名单人数。
+    registered_count = sum(1 for row in visible if row['registered'])
+    pending_count = sum(1 for row in visible if row['approval_status'] == 'pending')
     embedding = getattr(request.app.state.model, 'student_embedding', None)
     ready_students = [row for row in visible if embedding is None or row['internal_id'] < embedding.num_embeddings]
     pending_students = [row['student_name'] for row in visible if row not in ready_students]
     all_student_ids = [row['internal_id'] for row in ready_students]
     if not all_student_ids:
-        return {"message": "暂无学生数据，请先上传成绩单"}
+        return {"total_students": len(visible), "registered_count": registered_count,
+                "pending_count": pending_count, "message": "暂无学生数据，请先上传成绩单"}
 
     # 复用班级掌握度矩阵
     matrix = _get_class_mastery_matrix(request, all_kp_ids)
@@ -257,13 +263,87 @@ def get_class_stats(request: Request):
     weakest.sort(key=lambda x: x["avg_mastery"])
 
     return {
-        "total_students": len(all_student_ids),
+        "total_students": len(visible),
+        "registered_count": registered_count,
+        "pending_count": pending_count,
         "pending_student_ids": pending_students,
         "total_kp": len(all_kp_ids),
         "class_avg_mastery": round(float(np.mean(kp_avg)), 4),
         "chapter_stats": chapter_stats,
         "weakest_kps": weakest[:5],
         "strongest_kps": weakest[-5:][::-1],
+    }
+
+
+@router.get("/class-report")
+@consistent_diagnosis
+def get_class_report(request: Request):
+    """教学报告：班级掌握度、练习量、共性错题与教学重点建议。"""
+    require_teacher(request)
+    require_ready(request)
+    kg = get_kg(request)
+    visible = _visible_students(request)
+    if not visible:
+        return {"generated_at": datetime.now().strftime("%Y-%m-%d %H:%M"), "total_students": 0,
+                "class_avg_mastery": 0.0, "total_practice": 0, "active_students": 0,
+                "weak_kps": [], "common_wrong": [], "suggestions": [],
+                "message": "当前班级还没有已审核的学生，邀请学生用学号注册并通过审核后即可生成报告。"}
+
+    all_kp_ids = kg.get_all_kp_ids()
+    matrix = _get_class_mastery_matrix(request, all_kp_ids)
+    embedding = getattr(request.app.state.model, 'student_embedding', None)
+    ready_students = [row for row in visible if embedding is None or row['internal_id'] < embedding.num_embeddings]
+    kp_avg = {kp_id: (float(np.mean(matrix[kp_id])) if matrix[kp_id] else 0.0) for kp_id in all_kp_ids}
+    weakest = sorted(
+        ({"kp_id": kp_id, "kp_name": kg.get_kp_name(kp_id),
+          "chapter": kg.nodes[kp_id].chapter, "avg_mastery": round(kp_avg[kp_id], 4)}
+         for kp_id in all_kp_ids),
+        key=lambda item: item["avg_mastery"])
+
+    # 练习记录（只统计当前教师可见的学生，且以每题最近一次作答为当前状态）
+    tracker_store = getattr(request.app.state, "tracker", tracker)
+    lock = getattr(tracker_store, "_lock", None)
+    with lock if lock is not None else nullcontext():
+        records = [dict(record) for record in tracker_store.data.get("records", [])]
+    visible_ids = {row["internal_id"] for row in ready_students}
+    scoped = [record for record in records if record["student_id"] in visible_ids]
+    latest = {(record["student_id"], record["question_id"]): record for record in scoped}
+
+    from collections import Counter
+    from utils.question_bank import get_question_by_id
+    wrong_counter = Counter(record["question_id"] for record in latest.values() if not record["correct"])
+    common_wrong = []
+    for question_id, wrong_count in wrong_counter.most_common(5):
+        question = get_question_by_id(question_id)
+        if not question:
+            continue
+        common_wrong.append({
+            "question_id": question_id,
+            "wrong_count": wrong_count,
+            "stem": question.get("stem", ""),
+            "difficulty": question.get("difficulty", ""),
+            "error_pattern": question.get("error_pattern") or "高频错题",
+            "kp_name": kg.get_kp_name(question["kp_id"]) if question.get("kp_id") in kg.nodes else "未关联知识点",
+        })
+
+    suggestions = [{
+        "kp_id": item["kp_id"],
+        "kp_name": item["kp_name"],
+        "chapter": item["chapter"],
+        "avg_mastery": item["avg_mastery"],
+        "text": (f"班级平均掌握度仅 {round(item['avg_mastery'] * 100)}%，"
+                 f"建议先用一节课复核「{item['kp_name']}」的核心概念，再布置配套练习并安排复测。"),
+    } for item in weakest[:3]]
+
+    return {
+        "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "total_students": len(ready_students),
+        "class_avg_mastery": round(float(np.mean(list(kp_avg.values()))) if kp_avg else 0.0, 4),
+        "total_practice": len(scoped),
+        "active_students": len({record["student_id"] for record in scoped}),
+        "weak_kps": weakest[:5],
+        "common_wrong": common_wrong,
+        "suggestions": suggestions,
     }
 
 
@@ -373,15 +453,37 @@ def _stage_title(stage_no: int, total: int) -> str:
 
 
 def _visible_students(request):
-    students = []
-    for row in _build_student_list(request):
-        try:
-            require_student_or_teacher(request, row['student_name'])
-            students.append(row)
-        except HTTPException as exc:
-            if exc.status_code != 403:
-                raise
-    return students
+    """当前账号可见的学生名单。
+
+    管理员与「导入并发布了当前数据集」的教师看全量名单（学生是否注册不影响）；
+    其他教师按班级成员判断；学生只能看到本人。
+    """
+    claims = require_authenticated(request)
+    role = claims.get('role')
+    rows = _build_student_list(request)
+    if role in {'admin', 'demo'}:
+        return rows
+    if role == 'teacher':
+        teacher_id = str(claims.get('sub') or '')
+        if owns_active_dataset(request, teacher_id):
+            return rows
+        from api.routers.auth import teacher_can_access_student
+        return [row for row in rows if teacher_can_access_student(teacher_id, row['student_name'])]
+    return [row for row in rows if same_student_id(claims.get('sub'), row['student_name'])]
+
+
+def _roster_rows(request):
+    """名单行附加账号注册状态，前端据此区分「未注册」与「待审核」。"""
+    from api.routers.auth import account_for_student, student_accounts
+    accounts = student_accounts()
+    rows = []
+    for row in _visible_students(request):
+        account = account_for_student(accounts, row['student_name']) or {}
+        rows.append({**row,
+                     'registered': bool(account),
+                     'approval_status': account.get('approval_status'),
+                     'class_name': account.get('class_name')})
+    return rows
 
 
 def _get_class_mastery_matrix(request, all_kp_ids):
@@ -472,7 +574,7 @@ def _stage_goal(stage_no: int, total: int) -> str:
 
 
 def _latest_student_exam(request: Request, student_id):
-    """Resolve saved aliases, then use only this student's latest report evidence."""
+    """先解析已保存的学号别名，再只使用该学生最近一次报告的证据。"""
     from api.security import same_student_id
     from utils.student_id import resolve_raw_student_id
 
@@ -481,8 +583,8 @@ def _latest_student_exam(request: Request, student_id):
         return None
     candidates = []
     if hasattr(store, "list_all"):
-        # Both JSON and PostgreSQL stores expose the same saved-key mapping.
-        # Session-only indexes omit legacy reports, so inspect the saved aliases.
+        # 两种 JSON / PostgreSQL 存储共用同一套已保存报告键映射。
+        # 仅会话级索引会漏掉历史报告，因此还要检查已保存的别名。
         for saved_sid, entries in store.list_all().items():
             if same_student_id(saved_sid, student_id):
                 candidates.extend((saved_sid, entry) for entry in entries)
@@ -510,7 +612,7 @@ def _latest_student_exam(request: Request, student_id):
         except (ValueError, OverflowError, OSError):
             return float("-inf")
 
-    # Saved lists run oldest to newest; preserve latest-save behavior on ties.
+    # 已保存列表按从旧到新排列；并列时保持「最后保存生效」。
     return max(reversed(owned), key=saved_at, default=None)
 
 
@@ -609,8 +711,8 @@ def get_prescription(request: Request, student_id: int = Depends(resolve_sid)):
 def _queue_practice_evidence(request, raw_student_id, question, correct, submission_id=None):
     from utils.student_id import parse_student_id
     sid = parse_student_id(raw_student_id)
-    # New practice evidence is durably queued for explicit retraining. The current
-    # neural model remains the last completed version; session statistics update now.
+    # 新的练习证据先落盘排队，等待显式重新训练；当前神经模型仍为最近一次完整版本，
+    # 会话统计则立即更新。
     from utils.student_id import resolve_raw_student_id
     from utils.diagnosis_state import atomic_json, pending_payload
     from pathlib import Path as FilePath
@@ -671,7 +773,7 @@ def submit_code_remediation(request: Request, task_id: str, payload: Remediation
     if stage not in {'baseline', 'training', 'posttest'}:
         raise HTTPException(422, '训练阶段无效')
     correct=payload.answer.strip().upper()==q['answer'].strip().upper()
-    # Serialize the task decision and its deduplicated evidence as one logical operation.
+    # 把任务裁决与其去重后的证据作为一个整体操作串行化。
     with tasks.lock:
         existing = next((a for a in current['answers'] if a['question_id'] == payload.question_id and a['stage'] == stage), None)
         if existing:
@@ -723,7 +825,7 @@ class PracticeSubmission(BaseModel):
 
 @router.post("/practice/submit")
 def submit_practice(payload: PracticeSubmission, request: Request):
-    """Persist the original practice answer so the wrong-question teacher can explain it."""
+    """持久化练习的原始作答，便于错题讲解时还原学生当时的答案。"""
     from utils.student_id import parse_student_id
     from utils.item_master import require_practice_key, ItemMasterError
     from utils.question_bank import get_question_by_id
@@ -804,20 +906,6 @@ def get_explanation(student_id: int = Depends(resolve_sid), kp_id: int = Path(..
     return explain_kp(request.app.state.tracker, kg, mastery_map, student_id, kp_id)
 
 
-@router.get("/data-quality")
-def get_data_quality(request: Request = None):
-    """数据治理：异常记录检测（全对/全错/疑似随机作答）"""
-    require_teacher(request)
-    dp = request.app.state.data_processor
-    visible = {row['internal_id']: row['student_name'] for row in _visible_students(request)}
-    records = [
-        {"student_id": visible[r.student_id], "correct": r.correct}
-        for r in dp.records if r.student_id in visible
-    ] if dp else []
-    from utils.enhanced import detect_anomalies
-    return detect_anomalies(records)
-
-
 @router.get("/progress-delta/{student_id}")
 def get_progress_delta(student_id: int = Depends(resolve_sid), request: Request = None):
     """处方前后掌握度差值（描述性，不下因果结论）"""
@@ -830,7 +918,7 @@ def get_progress_delta(student_id: int = Depends(resolve_sid), request: Request 
 @consistent_diagnosis
 def get_diagnosis_report(request: Request, student_id: int = Depends(resolve_sid)):
     require_student_or_teacher(request, student_id)
-    """生成诊断报告（HTML）并保存到桌面，返回保存路径"""
+    """生成诊断报告（HTML）并保存到报告目录，返回保存路径与下载地址"""
     require_ready(request)
     dp = request.app.state.data_processor
     if not dp or len(dp.records) == 0:

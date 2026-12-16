@@ -18,7 +18,7 @@ def compute_auc(preds: Union[List[float], np.ndarray],
     neg = preds[labels == 0]
     if len(pos) == 0 or len(neg) == 0:
         return 0.5
-    # Sorted negative scores give exact half credit to ties in O(n log n).
+    # 对负分排序可在 O(n log n) 内把并列正确精确折算为半对半分。
     neg = np.sort(neg)
     lower = np.searchsorted(neg, pos, side='left')
     upper = np.searchsorted(neg, pos, side='right')

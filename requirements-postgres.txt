@@ -1,2 +1,0 @@
-# 仅 PostgreSQL 迁移/生产仓储需要；单机演示无需安装。
-psycopg[binary]>=3.2,<4.0

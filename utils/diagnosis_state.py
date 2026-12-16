@@ -1,4 +1,4 @@
-"""Versioned diagnosis bundles. A single atomic manifest activates a complete bundle."""
+"""版本化诊断包：由单一原子清单激活完整版本。"""
 from pathlib import Path
 import hashlib
 import json
@@ -43,7 +43,8 @@ def active_bundle(data_dir=None):
     return directory, meta
 
 
-def publish_bundle(data_dir, version, proc, kg, model, report):
+def publish_bundle(data_dir, version, proc, kg, model, report, version_meta=None):
+    """写入并激活一个新诊断版本；version_meta 记录数据集归属等版本来源信息。"""
     import torch
     base = Path(data_dir)
     directory = base / 'diagnosis_versions' / version
@@ -57,12 +58,13 @@ def publish_bundle(data_dir, version, proc, kg, model, report):
                 'record_count': len(proc.records), 'data_revision': fingerprint(dataset),
                 'graph_revision': fingerprint(kg.to_dict()), 'source_type': proc.source_type,
                 'model_config': config, 'stale': False, 'ready': True}
+    metadata.update(version_meta or {})
     atomic_json(directory / 'dataset.json', dataset)
     kg.save_to_file(str(directory / 'kg.json'))
     torch.save({'state_dict': model.state_dict(), **metadata,
                 'student_map': proc.student_map, 'question_map': proc.question_map}, directory / 'model.pth')
     atomic_json(directory / 'training_report.json', report)
-    # Activation is deliberately last. Failed writes leave the old manifest usable.
+    # 激活步骤刻意放在最后：写入失败时旧清单仍然可用。
     atomic_json(base / 'diagnosis_active.json', metadata)
     return metadata
 

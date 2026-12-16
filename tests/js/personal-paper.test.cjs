@@ -11,7 +11,7 @@ test('personal confirmation needs only the recognized question and actual answer
     for(const key of ['student_id','exam_id','score','kp_id','rubric'])assert.equal(Object.hasOwn(confirmed,key),false);
     confirmed.bbox[0]=.3;assert.equal(q.bbox[0],.1);
     assert.throws(()=>confirmationQuestions([{...q,stem:'  '}]),/题干/);
-    assert.throws(()=>confirmationQuestions([]),/没有识别/);
+    assert.throws(()=>confirmationQuestions([]),/尚未录入题目/);
     assert.equal(confirmationQuestions([{...q,incomplete:true,content_complete:true}])[0].content_complete,true);
     assert.match(questionMarkup({...q,incomplete:true,warnings:['题目跨页，条件不完整']},true),/我已补齐跨页题目的完整题干与作答/);
 });
@@ -41,9 +41,9 @@ test('review escapes model text and makes references optional; results separate 
     const review=questionMarkup({...question(),stem:'<img src=x onerror=alert(1)>',student_answer:'</textarea><script>x</script>'},true);
     assert.match(review,/参考答案（选填）/);assert.match(review,/&lt;img/);assert.doesNotMatch(review,/<script>/);
     const done=questionMarkup({...question(),checking:{verdict:'uncertain',reason:'字迹不清'}},false);
-    assert.match(done,/暂时无法判断/);assert.match(done,/字迹不清/);assert.match(done,/进入一对一答疑/);assert.doesNotMatch(done,/得分/);
+    assert.match(done,/暂时无法判断/);assert.match(done,/字迹不清/);assert.doesNotMatch(done,/得分/);
     const derived=questionMarkup({...question(),checking:{verdict:'incorrect',reason:'尚需计算余数',correction:'2',reference_origin:'model_derived'}},false);
-    assert.match(derived,/模型推导的纠正建议/);assert.match(derived,/需要纠正/);
+    assert.match(derived,/查看推导的纠正建议/);assert.match(derived,/需要纠正/);
 });
 
 function environment(fetcher){
@@ -68,6 +68,6 @@ test('entry exposes a direct upload flow and clearly blocks upload without a vis
     const env=environment(async url=>({ok:true,json:async()=>url.endsWith('/status') ? {vision_available:false,checking_available:false,reason:'尚未配置视觉模型'} : {jobs:[]}}));
     await env.context.window.PersonalPaperUI.load();
     assert.match(env.root.innerHTML,/上传并识别/);assert.match(env.root.innerHTML,/不需要先建考试或填写学号/);
-    assert.match(env.node('pp-capability').textContent,/尚不能自动识题/);
-    assert.match(env.node('pp-capability').textContent,/尚未配置视觉模型/);
+    assert.match(env.node('pp-capability').textContent,/逐题录入/);
+    assert.match(env.node('pp-capability').textContent,/参考答案核对/);
 });

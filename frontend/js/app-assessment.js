@@ -243,19 +243,6 @@
             setTimeout(loadHomeworkStudent, 2200);
         }
 
-        function tutorFromWrongbook(index) {
-            const item = (window.currentWrongbookItems || [])[index];
-            if (!item) return;
-            gotoTab('tutor');
-            document.getElementById('tutor-manual-area').style.display = 'block';
-            document.getElementById('tutor-question-text').value = item.stem || '';
-            document.getElementById('tutor-student-id').value = currentStudentId() || document.getElementById('wb-student').value || '';
-            const evidence = document.getElementById('tutor-evidence');
-            evidence.style.display = 'block';
-            evidence.textContent = `讲解依据：错题 ${item.question_id} · ${item.error_pattern || '待定位错因'} · 知识点 ${(item.kp_ids || []).join('、')}`;
-            if (window.TutorClassroom) TutorClassroom.openQuestion(item.question_id, currentStudentId() || document.getElementById('wb-student').value, null, item.student_answer);
-        }
-
         function startHomeworkRecheck() {
             const first = hwCurrent && hwCurrent.questions && hwCurrent.questions[0];
             if (!first || !first.kp_id) { alert('该作业没有可用于复测的知识点。'); return; }
@@ -829,40 +816,121 @@
                 </div>`).join(`<div class="step-arrow">➜</div>`) + `</div>`;
         }
 
-        // ====== 上传 ======
+        // ====== 成绩导入草稿（教师导入 → 管理员审核发布） ======
         let uploadPollTimer = null;
+        let publishingDraftId = null;
 
         async function uploadFile(input) {
             const file = input.files[0];
             if (!file) return;
+            input.value = '';
             const formData = new FormData();
             formData.append('file', file);
             const resDiv = document.getElementById('upload-result');
-            const progDiv = document.getElementById('upload-progress');
-            progDiv.style.display = 'block';
-            document.getElementById('progress-label').textContent = '正在解析数据...';
-            document.getElementById('progress-bar').style.width = '0%';
-            document.getElementById('progress-pct').textContent = '0%';
-            document.getElementById('progress-metrics').textContent = '';
-            resDiv.innerHTML = '';
-            // 训练中禁用重复上传
-            document.getElementById('upload-area').style.pointerEvents = 'none';
-            document.getElementById('upload-area').style.opacity = '0.5';
+            document.getElementById('upload-progress').style.display = 'none';
+            resDiv.innerHTML = '<div style="font-size:13px;color:#5c6bc0;">正在解析并校验数据...</div>';
             try {
                 const res = await fetch(`${API_BASE}/api/upload`, { method: 'POST', body: formData });
-                const data = await res.json();
+                const data = await res.json().catch(() => ({}));
                 if (!res.ok) {
                     showUploadError(resDiv, data.detail || data.message || '上传失败');
                     return;
                 }
-                document.getElementById('progress-label').textContent =
-                    `已导入 ${data.total_records} 条记录 / ${data.total_students} 名学生，后台训练中...`;
-                // 每 2s 轮询训练进度
-                const jobId = data.job_id;
-                uploadPollTimer = setInterval(() => pollTraining(jobId), 2000);
-                pollTraining(jobId);
+                const warnings = data.warnings || [];
+                const tip = warnings.length
+                    ? `<div style="margin-top:6px;font-size:12px;color:#8a5a00;">校验提醒 ${warnings.length} 条：${esc(warnings.slice(0, 3).join('；'))}</div>`
+                    : '';
+                resDiv.innerHTML = `<div style="padding:16px;background:#e8f5e9;border-radius:8px;color:#2e7d32;">
+                    <strong>✅ 已保存导入草稿</strong><br/>
+                    <span style="font-size:13px;">${esc(data.message || '')}</span>${tip}</div>`;
+                await loadUploadDrafts();
             } catch (e) {
                 showUploadError(resDiv, e.message);
+            }
+        }
+
+        function uploadStatusText(status) {
+            if (status === 'published') return { text: '已发布（诊断版本已切换）', color: '#2e7d32' };
+            if (status === 'publishing') return { text: '发布中（后台训练）', color: '#ef8f00' };
+            if (status === 'failed') return { text: '发布失败（当前诊断版本未变）', color: '#c62828' };
+            return { text: '待审核（不影响当前版本）', color: '#5c6bc0' };
+        }
+
+        async function loadUploadDrafts() {
+            const box = document.getElementById('upload-draft-list');
+            if (!box) return;
+            const hint = document.getElementById('upload-draft-hint');
+            let data;
+            try {
+                const res = await fetch(`${API_BASE}/api/uploads`);
+                data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.detail || ('HTTP ' + res.status));
+            } catch (e) {
+                box.innerHTML = `<div style="color:#c62828;">草稿列表加载失败：${esc(e.message)}，请确认后端已启动</div>`;
+                if (hint) hint.textContent = '';
+                return;
+            }
+            if (hint) {
+                hint.textContent = data.can_publish
+                    ? '管理员视角：审核草稿后点“审核并发布”，系统会训练模型、校验图谱并切换诊断版本。'
+                    : '教师视角：只显示本人导入的草稿及其校验结果；发布诊断版本需要管理员权限，请联系管理员审核。';
+            }
+            const rows = data.uploads || [];
+            if (!rows.length) {
+                box.innerHTML = '<p style="color:#888;">暂无导入草稿。上传成绩单后在此查看审核状态。</p>';
+                return;
+            }
+            box.innerHTML = rows.map(row => {
+                const status = uploadStatusText(row.status);
+                const warnings = (row.warnings || []).length
+                    ? `<div style="font-size:12px;color:#8a5a00;margin-top:4px;">校验提醒：${esc((row.warnings || []).slice(0, 3).join('；'))}</div>` : '';
+                const job = row.job_id ? `　<span style="font-size:12px;color:#888;">任务 ${esc(row.job_id)}</span>` : '';
+                const version = row.model_version
+                    ? `<div style="font-size:12px;color:#2e7d32;margin-top:4px;">已发布版本：${esc(row.model_version)}</div>` : '';
+                const error = row.error
+                    ? `<div style="font-size:12px;color:#c62828;margin-top:4px;">失败原因：${esc(row.error)}</div>` : '';
+                const action = data.can_publish && row.status === 'draft'
+                    ? `<button type="button" data-draft-id="${esc(row.draft_id)}" onclick="publishDraft(this)" style="padding:6px 14px;white-space:nowrap;">审核并发布</button>` : '';
+                return `<div style="padding:10px 0;border-top:1px solid #eef0f7;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
+                    <div>
+                        <b>${esc(row.filename || '未命名文件')}</b>${job}
+                        <div style="font-size:12px;color:#888;margin-top:2px;">${esc(row.created_at || '')}　导入人 ${esc(row.owner || '-')}　${esc(row.total_records || 0)} 条记录 / ${esc(row.total_students || 0)} 名学生</div>
+                        <div style="margin-top:4px;">状态：<b style="color:${status.color};">${status.text}</b></div>
+                        ${warnings}${version}${error}
+                    </div>${action}
+                </div>`;
+            }).join('');
+        }
+
+        async function publishDraft(button) {
+            const draftId = button.dataset.draftId;
+            if (!draftId) return;
+            if (!confirm('发布会用这份成绩训练诊断模型并立即切换诊断版本，学生诊断结果将随之更新。确定发布？')) return;
+            const resDiv = document.getElementById('upload-result');
+            button.disabled = true;
+            try {
+                const res = await fetch(`${API_BASE}/api/uploads/${encodeURIComponent(draftId)}/publish`, { method: 'POST' });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    showUploadError(resDiv, data.detail || data.message || '发布失败');
+                    button.disabled = false;
+                    return;
+                }
+                publishingDraftId = draftId;
+                document.getElementById('upload-progress').style.display = 'block';
+                document.getElementById('progress-label').textContent = '审核通过，正在训练并发布诊断版本...';
+                document.getElementById('progress-bar').style.width = '0%';
+                document.getElementById('progress-pct').textContent = '0%';
+                document.getElementById('progress-metrics').textContent = '';
+                resDiv.innerHTML = `<div style="padding:16px;background:#e8eaf6;border-radius:8px;color:#1a237e;font-size:13px;">${esc(data.message || '已开始训练并发布')}</div>`;
+                document.getElementById('upload-area').style.pointerEvents = 'none';
+                document.getElementById('upload-area').style.opacity = '0.5';
+                clearInterval(uploadPollTimer);
+                uploadPollTimer = setInterval(() => pollTraining(data.job_id), 2000);
+                pollTraining(data.job_id);
+            } catch (e) {
+                showUploadError(resDiv, e.message);
+                button.disabled = false;
             }
         }
 
@@ -886,7 +954,7 @@
                     document.getElementById('progress-bar').style.width = '100%';
                     const ev = st.evaluation || {};
                     resDiv.innerHTML = `<div style="padding:16px;background:#e8f5e9;border-radius:8px;color:#2e7d32;">
-                        <strong>✅ 训练完成</strong><br/>
+                        <strong>✅ 训练完成，诊断版本已切换</strong><br/>
                         <span style="font-size:13px;">AUC: ${ev.auc_defined === false ? '未定义（单类测试集）' : ev.auc != null ? (ev.auc*100).toFixed(1)+'%' : '--'}　Accuracy: ${(ev.accuracy*100).toFixed(1)}%　RMSE: ${ev.rmse != null ? ev.rmse.toFixed(4) : '--'}</span>
                     </div>`;
                     // 刷新各学生下拉框（下次打开时重新拉取）
@@ -899,11 +967,19 @@
                             sel.removeAttribute('data-filled');
                         }
                     });
+                    if (publishingDraftId) {
+                        publishingDraftId = null;
+                        loadUploadDrafts();
+                    }
                 } else if (st.status === 'failed') {
                     clearInterval(uploadPollTimer);
                     document.getElementById('upload-area').style.pointerEvents = '';
                     document.getElementById('upload-area').style.opacity = '';
                     showUploadError(resDiv, st.error || '训练失败');
+                    if (publishingDraftId) {
+                        publishingDraftId = null;
+                        loadUploadDrafts();
+                    }
                 }
             } catch (e) {
                 // 网络抖动不中断轮询，下一轮重试

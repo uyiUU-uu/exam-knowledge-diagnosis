@@ -36,7 +36,6 @@
             if (typeof resetFlowState === 'function') resetFlowState();
             window.ScanUI?.reset();
             window.PersonalPaperUI?.reset();
-            window.TutorClassroom?.reset();
         }
         function refreshAuthBar() { window.WorkspaceUI?.refresh(); applyRole(); }
         function authOpen(mode='login') { if(document.getElementById('auth-modal').style.display!=='flex')authPreviousFocus=document.activeElement; authMode=mode; const isReg=mode==='register'; document.getElementById('auth-title').textContent=isReg?'注册账号':'登录'; document.getElementById('auth-submit').textContent=isReg?'注册并登录':'登录'; document.getElementById('auth-switch').textContent=isReg?'已有账号？去登录':'没有账号？注册'; document.getElementById('auth-role-wrap').style.display=isReg?'block':'none'; document.getElementById('auth-message').textContent=''; document.getElementById('auth-form').reset(); authRoleChange(); document.getElementById('auth-modal').style.display='flex'; document.getElementById('auth-user-id').focus(); }
@@ -83,7 +82,28 @@
         }
         async function authLogin() { authOpen('login'); }
         function authLogout(){resetAccountState();localStorage.removeItem('c_edu_token');localStorage.removeItem('c_edu_role');localStorage.removeItem('c_edu_user_id');window.StudentExamFlow?.render();refreshAuthBar();}
-        async function loadClassrooms() { const box=document.getElementById('class-management-list'); if (!box || localStorage.getItem('c_edu_role') !== 'teacher') return; try { const r=await fetch(`${API_BASE}/api/auth/classes`); if (!r.ok) throw new Error('HTTP '+r.status); const d=await r.json(); box.innerHTML=(d.classes||[]).map(c=>{ const pending=(c.pending_students||[]).map(s=>`<button type="button" data-class-id="${esc(c.id)}" data-student-id="${esc(s.user_id)}" onclick="approveStudentFromButton(this)" style="margin:4px 6px 0 0;padding:4px 8px;">审核 ${esc(s.user_id)}</button>`).join(''); return `<div style="padding:9px 0;border-top:1px solid #eef0f7;"><b>${esc(c.name)}</b> · 已审核 ${c.student_count} 人　邀请码：<code style="font-size:14px;color:#1a237e;">${esc(c.invite_code)}</code>${pending ? `<div style="margin-top:6px;color:#8a5a00;">待审核：${pending}</div>` : ''}</div>`; }).join('') || '尚未创建班级。创建后将邀请码发给学生；学生需用学号注册。'; } catch(e) { box.textContent='班级信息加载失败：'+e.message; } }
+        async function loadClassrooms() {
+            const box=document.getElementById('class-management-list');
+            if (!box || localStorage.getItem('c_edu_role') !== 'teacher') return;
+            try {
+                const [classRes, statsRes] = await Promise.all([
+                    fetch(`${API_BASE}/api/auth/classes`),
+                    fetch(`${API_BASE}/api/class-stats`).catch(() => null)
+                ]);
+                if (!classRes.ok) throw new Error('HTTP '+classRes.status);
+                const d = await classRes.json();
+                const stats = statsRes && statsRes.ok ? await statsRes.json().catch(() => ({})) : {};
+                const rosterSummary = Number.isFinite(stats.total_students)
+                    ? `<div style="padding:8px 0 4px;font-size:14px;color:#1a237e;">名单 ${stats.total_students} 人 · 已注册 ${stats.registered_count || 0} 人 · 待审核 ${stats.pending_count || 0} 人</div>
+                       <div style="padding-bottom:8px;font-size:12px;color:#888;">名单以教师导入并发布的数据集为准；未注册学生有成绩但没有账号，学生用学号注册并审核通过后才能登录。下面班级卡的「已审核账号」只统计账号数，不等于班级人数。</div>`
+                    : '';
+                const cards = (d.classes||[]).map(c => {
+                    const pending=(c.pending_students||[]).map(s=>`<button type="button" data-class-id="${esc(c.id)}" data-student-id="${esc(s.user_id)}" onclick="approveStudentFromButton(this)" style="margin:4px 6px 0 0;padding:4px 8px;">审核 ${esc(s.user_id)}</button>`).join('');
+                    return `<div style="padding:9px 0;border-top:1px solid #eef0f7;"><b>${esc(c.name)}</b> · 已审核账号 ${c.student_count} 个　邀请码：<code style="font-size:14px;color:#1a237e;">${esc(c.invite_code)}</code>${pending ? `<div style="margin-top:6px;color:#8a5a00;">待审核：${pending}</div>` : ''}</div>`;
+                }).join('') || '尚未创建班级。创建后将邀请码发给学生；学生需用学号注册。';
+                box.innerHTML = rosterSummary + cards;
+            } catch(e) { box.textContent='班级信息加载失败：'+e.message; }
+        }
         async function approveStudentFromButton(button) { const classId=button.dataset.classId, studentId=button.dataset.studentId; button.disabled=true; try { const r=await fetch(`${API_BASE}/api/auth/classes/${encodeURIComponent(classId)}/students/${encodeURIComponent(studentId)}/approve`,{method:'POST'}); const d=await r.json(); if (!r.ok) throw new Error(d.detail||'审核失败'); await loadClassrooms(); } catch(e) { button.disabled=false; alert('审核失败：'+e.message); } }
         async function createClassroom() { const input=document.getElementById('new-class-name'); const name=input.value.trim(); if (!name) { input.focus(); return; } try { const r=await fetch(`${API_BASE}/api/auth/classes`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})}); const d=await r.json(); if (!r.ok) throw new Error(d.detail||'创建失败'); input.value=''; await loadClassrooms(); } catch(e) { alert('创建班级失败：'+e.message); } }
         document.addEventListener('DOMContentLoaded',refreshAuthBar);

@@ -185,7 +185,7 @@ def _session_mastery(entry: Dict) -> Dict[int, float]:
 
 
 def _require_student_session_access(request, session_id, student_id):
-    """Individual exam routes must enforce both student and exam ownership."""
+    """单个考试的接口必须同时校验学生归属与考试归属。"""
     claims = require_student_or_teacher(request, student_id)
     session = request.app.state.exam_sessions.get(session_id)
     if not session:
@@ -842,4 +842,4 @@ def api_error_patterns(kp_ids: str = "", request: Request = None):
 
 
 # /prescription/{student_id} is registered by diagnosis.py. Do not shadow it
-# with a placeholder route: generated clients would otherwise see the wrong schema.
+# 用占位路由保留该路径，否则自动生成的客户端会看到错误的接口定义。

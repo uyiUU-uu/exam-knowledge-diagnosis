@@ -48,9 +48,8 @@
             'my-diagnosis':      () => guard('my-diagnosis-weak', loadMyDiagnosis),
             'learning-tasks':    () => guard('learning-tasks-stages', loadLearningTasks),
             'learning-progress': () => guard('learning-progress-compare', loadLearningProgress),
-            tutor:     () => guard('tutor-step-input', initTutorTab),
             // 恢复导航的旧版页面（全局视角：跨考试、学生任选），加载函数均为既有实现
-            upload:    () => guard('integration-status', loadIntegrationStatus),
+            upload:    () => { guard('integration-status', loadIntegrationStatus); guard('upload-draft-list', loadUploadDrafts); },
             student:   () => guard('student-stats', loadStudentSelect),
             'class':   () => guard('class-stats', loadClassStats),
             recommend: () => guard('recommend-list', loadRecommendSelect),

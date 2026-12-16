@@ -29,7 +29,7 @@
         const key = annotationKey(entry);
         return [...(entries || []).filter(existing => annotationKey(existing) !== key),{sheet_id:entry.sheet_id,question_id:entry.question_id,page_id:entry.page_id,bbox:entry.bbox ? entry.bbox.slice() : null,note:String(entry.note || '')}];
     }
-    // Build from persisted grading evidence only. A recognition box is a location, not a new grade.
+    // 只依据已持久化的批改证据构建；识别框只表示位置，不产生新的成绩。
     function resultModel(job, knowledge = [], selection = {}) {
         const reports = Array.isArray(job.result?.reports) ? job.result.reports : [];
         const students = reports.map((report, reportIndex) => {
@@ -91,7 +91,7 @@
     function pageCallouts(model,pageId) {
         const marks = pageMarks(model,pageId), seen = new Set();
         const entries = marks.filter(mark => { if (seen.has(mark.questionId)) return false; seen.add(mark.questionId); return true; }).map(mark => ({...mark,top:mark.bbox[1]})).sort((a,b) => a.top-b.top);
-        // Space the margin notes without moving their question's evidence rectangle.
+        // 调整页边批注间距时不要移动题目证据框。
         let previous = -.13;
         for (const entry of entries) { entry.top = Math.max(entry.top,previous+.13); previous = entry.top; }
         const overflow = Math.max(0,(entries.at(-1)?.top || 0)-.87);
@@ -111,19 +111,17 @@
         if (!saved) return '<section class="scan-annotation-editor"><h5>原卷批注</h5><p class="scan-note">当前页未关联此题，选择本题的原卷页后可添加批注。</p></section>';
         const entry = draft && annotationKey(draft) === annotationKey(saved) ? draft : saved;
         const coords = validBbox(entry.bbox) ? entry.bbox.map(n => Math.round(n*10000)/100) : ['','','',''];
-        return `<section class="scan-annotation-editor" data-annotation-key="${escape(annotationKey(saved))}"><h5>教师原卷批注</h5><label for="scan-annotation-note">本题在当前页的批注<textarea id="scan-annotation-note" rows="3" maxlength="2000" placeholder="例如：这里先做整数除法，请在原作答旁检查余数。">${escape(entry.note)}</textarea></label><p class="scan-note">批注保存后会与当前题目及本页原卷一起展示和讲解。</p><div class="scan-row"><button type="button" data-action="draw-location">在原卷框选 / 修正位置</button><button type="button" data-action="clear-location">清除手动定位</button></div><details class="scan-coordinate-inputs"><summary>用键盘设置位置（页面百分比）</summary><div>${['左边','上边','右边','下边'].map((label,i) => `<label for="scan-annotation-coord-${i}">${label}<input id="scan-annotation-coord-${i}" data-annotation-coord="${i}" type="number" min="0" max="100" step="0.01" value="${coords[i]}"></label>`).join('')}</div></details><p id="scan-annotation-state" class="scan-note" role="status">${entry.dirty ? '有未保存的批注。' : validBbox(entry.bbox) ? '已保存手动定位。' : '可仅保存文字；没有手动定位时使用可靠的识别位置。'}</p><button type="button" class="primary" data-action="save-annotation">保存本题批注与定位</button></section>`;
+        return `<section class="scan-annotation-editor" data-annotation-key="${escape(annotationKey(saved))}"><h5>教师原卷批注</h5><label for="scan-annotation-note">本题在当前页的批注<textarea id="scan-annotation-note" rows="3" maxlength="2000" placeholder="例如：这里先做整数除法，请在原作答旁检查余数。">${escape(entry.note)}</textarea></label><p class="scan-note">批注保存后会与当前题目及本页原卷一起展示。</p><div class="scan-row"><button type="button" data-action="draw-location">在原卷框选 / 修正位置</button><button type="button" data-action="clear-location">清除手动定位</button></div><details class="scan-coordinate-inputs"><summary>用键盘设置位置（页面百分比）</summary><div>${['左边','上边','右边','下边'].map((label,i) => `<label for="scan-annotation-coord-${i}">${label}<input id="scan-annotation-coord-${i}" data-annotation-coord="${i}" type="number" min="0" max="100" step="0.01" value="${coords[i]}"></label>`).join('')}</div></details><p id="scan-annotation-state" class="scan-note" role="status">${entry.dirty ? '有未保存的批注。' : validBbox(entry.bbox) ? '已保存手动定位。' : '可仅保存文字；没有手动定位时使用可靠的识别位置。'}</p><button type="button" class="primary" data-action="save-annotation">保存本题批注与定位</button></section>`;
     }
     function resultDetail(model, sessionId, draft) {
         const q = model.question;
         if (!q) return '<div class="scan-empty">暂无题目评分记录。</div>';
-        const attributes = `data-question="${escape(q.id)}" data-student="${escape(model.student.studentId)}" data-session="${escape(sessionId)}"`;
         const dimensions = Object.values(q.item.dimensions || {}).map(d => `<li><span>${escape(d.name || d.dim_id || '评分维度')}</span><strong>${d.score == null || !Number.isFinite(Number(d.score)) ? '未评分' : `${Math.round(Number(d.score)*100)}%`}</strong><p>${escape(d.note || '无补充说明')}</p></li>`).join('');
         const sandbox = q.item.sandbox;
         return `<div class="scan-detail-heading"><span class="scan-eyebrow">当前题目 · ${escape(q.type)}</span><h4>第 ${escape(q.label)} 题 <span class="scan-result-tag ${q.status}">${outcome(q)}</span></h4><p class="scan-note">${escape(q.kp)}${q.noScore ? ' · 不计分纠错' : ` · ${q.max} 分`}</p></div>
             <details class="scan-question-statement"><summary><span>完整题目</span><span>${escape(q.question.stem || q.question.content || '题干未保存，请对照原卷。')}</span></summary><pre>${escape(q.question.stem || q.question.content || '题干未保存，请对照原卷。')}</pre>${Object.entries(q.question.options || {}).map(([key,value]) => `<p class="scan-option"><b>${escape(key)}.</b> ${escape(answerText(value))}</p>`).join('')}</details>
             <div class="scan-answer-pair"><section><h5>学生作答</h5><pre>${escape(q.answer || '（空白作答）')}</pre></section><section class="scan-reference-answer"><h5>${q.noScore && q.question.checking?.reference_origin === 'model_derived' ? '推导的纠正建议（非教师标准）' : '参考依据'}</h5><pre>${escape(q.reference || '未提供参考答案；请结合题目要求和判断依据讨论。')}</pre></section></div>
-            <section class="scan-discussion-card"><h5>围绕框中的这道题，一起讨论</h5><p>对照你的作答，逐步解释依据；可以随时提问、追问或提交修改后的答案。</p><button type="button" class="primary" data-action="tutor" ${attributes}>进入一对一答疑</button></section>
-            <section class="scan-detail-section"><div class="scan-section-line"><h5>判断依据</h5><strong class="scan-score ${q.status}">${q.noScore ? outcome(q) : q.score == null ? '未确认' : `${q.score.toFixed(2)} / ${q.max} 分`}</strong></div><p>${escape(q.evidence)}</p>${q.status === 'pending' ? '<p class="scan-pending-note">本题依据尚不充分，请核对原卷与题目要求；不能把无法判断当成错误。</p>' : ''}${sandbox ? `<p class="scan-note">${sandbox.executed ? `已执行测试：${Number(sandbox.passed_cases || 0)} / ${Number(sandbox.total_cases || 0)} 通过` : escape(sandbox.reason || '未执行代码测试；不能仅凭静态检查证明程序正确。')}</p>` : ''}${dimensions ? `<details class="scan-dimensions"><summary>查看评分维度</summary><ul>${dimensions}</ul></details>` : ''}<button type="button" class="scan-analysis-button" data-action="analysis" ${attributes}>详见解析 <span aria-hidden="true">↗</span></button></section>${annotationEditor(model,draft)}`;
+            <section class="scan-detail-section"><div class="scan-section-line"><h5>判断依据</h5><strong class="scan-score ${q.status}">${q.noScore ? outcome(q) : q.score == null ? '未确认' : `${q.score.toFixed(2)} / ${q.max} 分`}</strong></div><p>${escape(q.evidence)}</p>${q.status === 'pending' ? '<p class="scan-pending-note">本题依据尚不充分，请核对原卷与题目要求；不能把无法判断当成错误。</p>' : ''}${sandbox ? `<p class="scan-note">${sandbox.executed ? `已执行测试：${Number(sandbox.passed_cases || 0)} / ${Number(sandbox.total_cases || 0)} 通过` : escape(sandbox.reason || '未执行代码测试；不能仅凭静态检查证明程序正确。')}</p>` : ''}${dimensions ? `<details class="scan-dimensions"><summary>查看评分维度</summary><ul>${dimensions}</ul></details>` : ''}</section>${annotationEditor(model,draft)}`;
     }
     function workspaceMarkup(model, job, view = {}) {
         if (!model.student) return '<div class="scan-empty">暂未生成学生评分报告，请刷新任务或进入复核查看。</div>';
@@ -132,7 +130,7 @@
             <div class="scan-result-summary">${s.noScore ? `<div><span>检查结果</span><strong>不计分</strong></div>` : `<div><span>已确认得分</span><strong>${s.points.toFixed(2)} <small>/ ${s.maximum}</small></strong></div>`}<div><span>需要巩固</span><strong>${s.needsWork}<small> 题</small></strong></div><div class="${s.pending ? 'scan-summary-pending' : ''}"><span>待教师复核</span><strong>${s.pending}<small> 题</small></strong></div>${s.noScore ? '' : '<button type="button" data-action="resume">复核与薄弱点</button>'}<button type="button" data-action="refresh-job">刷新检查结果</button></div>
             <div class="scan-results-columns"><nav class="scan-question-nav" aria-label="题目与知识点导航"><div class="scan-panel-title"><h4>题目导航</h4><span>${s.questions.length} 题</span></div><label class="sr-only" for="scan-result-filter">筛选题目</label><select id="scan-result-filter"><option value="all" ${model.filter === 'all' ? 'selected' : ''}>全部题目</option><option value="needs-work" ${model.filter === 'needs-work' ? 'selected' : ''}>需要巩固</option><option value="pending" ${model.filter === 'pending' ? 'selected' : ''}>待教师复核</option></select><div class="scan-nav-items">${model.filtered.map(q => `<button type="button" class="scan-question-link ${q.status} ${model.question?.id === q.id ? 'selected' : ''}" data-action="select-question" data-question="${escape(q.id)}" data-student="${escape(s.studentId)}" ${model.question?.id === q.id ? 'aria-current="true"' : ''}><span class="scan-nav-heading"><b>第 ${escape(q.label)} 题</b><span class="scan-status-dot" aria-hidden="true"></span></span><span class="scan-nav-kp">${escape(q.kp)}</span><span class="scan-nav-meta">${outcome(q)}${q.score == null ? '' : ` · ${q.score.toFixed(2)} / ${q.max}`}</span></button>`).join('') || '<p class="scan-empty">没有符合筛选条件的题目。</p>'}</div></nav>
                 <section class="scan-paper-panel" aria-label="学生原始答卷"><div class="scan-panel-title"><h4>原始答卷</h4><span id="scan-paper-location" role="status"></span></div><div class="scan-paper-toolbar"><label class="scan-page-picker"><span class="sr-only">原卷页码</span><select id="scan-page-select">${s.pages.map((p,i) => `<option value="${escape(p.id)}" ${p.id === model.pageId ? 'selected' : ''}>第 ${i+1} 页 · ${escape(p.filename || p.id)}</option>`).join('') || '<option value="">没有可关联的原卷页</option>'}</select></label><label class="scan-mark-toggle"><input id="scan-result-marks" type="checkbox" ${view.marks !== false ? 'checked' : ''}>显示原卷批注</label><button type="button" data-action="export-annotated-page">导出本页批注图</button><div class="scan-zoom-controls" aria-label="原卷缩放"><button type="button" data-action="zoom-out" aria-label="缩小原卷">−</button><button type="button" data-action="zoom-reset" aria-label="恢复原卷缩放">${view.zoom || 100}%</button><button type="button" data-action="zoom-in" aria-label="放大原卷">＋</button></div></div><div class="scan-image-wrap scan-result-paper" id="scan-image-wrap"><p class="scan-note">正在读取原图…</p></div><p class="scan-paper-hint" id="scan-result-location-note"></p><div class="scan-paper-legend"><span class="correct">● 正确</span><span class="partial">● 部分正确</span><span class="wrong">● 需要纠正</span><span class="pending">● 暂时无法判断</span></div></section>
-                <aside class="scan-question-detail" aria-label="当前题目解析与讲解">${resultDetail(model,job.result.session_id,view.annotationDraft)}</aside></div></section>`;
+                <aside class="scan-question-detail" aria-label="当前题目解析与评分依据">${resultDetail(model,job.result.session_id,view.annotationDraft)}</aside></div></section>`;
     }
     if (typeof module === 'object' && module.exports) { module.exports = {resultModel,pageMarks,pageCallouts,resultDetail,workspaceMarkup,validBbox,itemRegions,annotationTarget,annotationEditor,annotationKey,replaceAnnotation,normalizedDrag}; return; }
     const root = document.getElementById('scan-workspace');
@@ -175,8 +173,6 @@
         root.innerHTML = `<details id="scan-preparation" class="scan-preparation" open><summary><span>准备与上传</span><small>选择试卷 → 上传答卷 → 核对识别</small></summary><div class="card"><h3>① 确认题目要求（无需评分标准）</h3><div id="scan-capability" role="status">正在检查识别能力…</div>
             <div class="scan-row"><label>选择已确认的试卷<select id="scan-exam-select"><option value="">请选择试卷</option></select></label>
             <button data-action="new">新建试卷 / 从题库选题</button><button data-action="copy">查看并复制编辑</button></div>
-            <div class="scan-row scan-actions"><label>上传已写完的试卷（图片或 PDF）<input id="scan-exam-files" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"></label><button data-action="extract">识别答卷题目并开始纠错</button></div>
-            <p class="scan-note">可直接上传已写完的试卷。识别后核对题干要求与作答；不要求评分标准、分值或知识点，参考答案选填。</p>
             <div id="scan-editor"></div></div>
             <div class="card"><h3>② 上传学生纸质答卷</h3><div class="scan-row"><label>学号（可选，仅上传同一学生多页时填写）<input id="scan-student-id" autocomplete="off" placeholder="整班上传留空；识别后逐份确认学号"></label><button data-action="template">下载可打印答题模板 PDF</button></div>
             <label class="scan-actions">拍照图片 / 扫描 PDF，可多选<input id="scan-answer-files" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"></label>
@@ -187,10 +183,7 @@
     }
     function renderCapabilities() {
         const s = state.status;
-        $('scan-capability').innerHTML = `<div class="scan-notice ${s.vision_available ? '' : 'scan-warn'}">${s.vision_available ? '普通试卷 / 手写作答识别已启用。请核对原图，尤其注意代码中的符号、缩进和换行。' : '普通试卷与手写文字的自动识别尚未配置。管理员配置图像识别服务后可启用；当前可上传原图并手工录入、校正作答。'}<br>${s.omr_available ? '本地定位模板选择题识别可用。' : '本地选择题识别暂不可用。'} ${s.pdf_available ? '支持多页 PDF。' : 'PDF 转图暂不可用，请使用 JPG / PNG 图片。'}${s.reason ? `<br>${escape(s.reason)}` : ''}</div>`;
-        const extractionButton = root.querySelector('[data-action="extract"]');
-        extractionButton.disabled = !s.vision_available;
-        extractionButton.title = s.vision_available ? '' : '需要管理员配置图像识别服务；可先从题库选题或手动建立试卷';
+        $('scan-capability').innerHTML = `<div class="scan-notice ${s.omr_available ? '' : 'scan-warn'}">作答识别使用本地模板涂卡识别：请先为该试卷下载并打印答题模板，学生按模板涂卡后上传。手写作答（编程题、填空题等）在识别后对照原图人工录入。 ${s.pdf_available ? '支持多页 PDF。' : 'PDF 转图暂不可用，请使用 JPG / PNG 图片。'}${s.reason ? `<br>${escape(s.reason)}` : ''}</div>`;
     }
     function renderExams(selected) {
         const select = $('scan-exam-select'); if (!select) return;
@@ -378,10 +371,6 @@
     }
     function renderJob() {
         const job = state.job; const box = $('scan-job'); if (!job || !box) return;
-        if (job.extracted_exam && !state.editor && ['review','done'].includes(job.status)) {
-            state.editor = {...job.extracted_exam,questions:(job.extracted_exam.questions || []).map(normalizeQuestion)};
-            renderEditor();
-        }
         const header = `<h3>③ ${escape(statuses[job.status] || job.status)}</h3>${warnings(job.warnings)}`;
         if (['queued','recognizing','grading'].includes(job.status)) {
             const value = Number(job.progress); const progress = Number.isFinite(value) ? Math.max(0,Math.min(100,value <= 1 ? value*100 : value)) : 0;
@@ -392,7 +381,6 @@
             if ($('scan-preparation')) $('scan-preparation').open = false;
             box.innerHTML = `${warnings(job.warnings)}${renderWorkspace(job)}<details class="card scan-result-secondary"><summary>全部学生逐题汇总 · ${job.result.reports?.length || 0} 份答卷</summary>${renderResults(job)}</details>`; setupPreview(); return;
         }
-        if (job.extracted_exam) { box.innerHTML = `<div class="card">${header}<p>试卷识别已完成。请在上方编辑器补全并确认评分标准，再上传学生答卷。</p><button data-action="restore-exam">将识别结果载入编辑器</button>${previewMarkup(job)}</div>`; setupPreview(); return; }
         const sheets = job.sheets || [];
         box.innerHTML = `<div class="card">${header}<p class="scan-note">点击“查看原图”定位该题；更正学号和作答后逐题确认。空白答案也需要确认，避免漏页被误判为未作答。</p>
             <div class="scan-review-grid"><div>${sheets.map((sheet,si) => `<div class="scan-question"><label>第 ${si+1} 份答卷 · 学号<input data-sheet="${si}" data-student value="${escape(sheet.student_id)}" autocomplete="off" placeholder="请填写准确学号"></label><p class="scan-note" id="scan-sid-warning-${si}"></p>
@@ -484,7 +472,7 @@
                 if ($('scan-paper-location')) $('scan-paper-location').textContent = `第 ${pageIndex+1} 页${marks.length ? ` · ${marks.length} 处题目定位` : ''}`;
                 if ($('scan-result-location-note')) $('scan-result-location-note').textContent = !model.question?.source || !validBbox(model.question.source.bbox)
                     ? '当前题目没有可靠定位，可使用右侧框选或键盘输入补全位置。'
-                    : marks.some(x => x.selected) ? '原卷旁显示得分、知识点和评分依据；点击题框或批注可查看本题，并基于这张原卷讲解。'
+                    : marks.some(x => x.selected) ? '原卷旁显示得分、知识点和评分依据；点击题框或批注可查看本题评分细节。'
                     : '当前题目位于另一原卷页；点击左侧题目可返回对应页面。';
             } else if (validBbox(bbox)) {
                 const [x0,y0,x1,y1] = bbox;
@@ -603,14 +591,6 @@
         if (state.job?.id !== jobId || state.epoch !== epoch) return;
         const url = URL.createObjectURL(blob), anchor = document.createElement('a'); anchor.href = url; anchor.download = `${jobId}-${model.student.studentId}-${pageId}-批注.png`.replace(/[<>:"/\\|?*]/g,'_'); anchor.click(); setTimeout(() => URL.revokeObjectURL(url),1000);
     }
-    function lessonAction(name, button) {
-        const action = name === 'startQuestion' && window.LiveLesson?.startDiscussion ? window.LiveLesson.startDiscussion : window.LiveLesson?.[name];
-        if (typeof action !== 'function') throw new Error('讲解课堂尚未加载，请刷新页面后重试。');
-        const model = workspaceModel();
-        const student = model.students.find(s => s.studentId === button.dataset.student);
-        const question = student?.questions.find(q => q.id === button.dataset.question);
-        return action(button.dataset.question,button.dataset.student,button.dataset.session,question?.answer);
-    }
     function updateReviewState() {
         const sheets = state.job?.sheets || []; let total = 0; let checked = 0; let missing = false;
         sheets.forEach((sheet,si) => {
@@ -624,8 +604,6 @@
         if ($('scan-grade-button')) $('scan-grade-button').disabled = !total || checked !== total || missing;
     }
     const actions = {
-        tutor: button => lessonAction('startQuestion',button),
-        analysis: button => lessonAction('detail',button),
         'select-question': button => selectResultQuestion(button.dataset.question,button.dataset.student,button.dataset.page),
         'zoom-in': () => zoomPaper(25),
         'zoom-out': () => zoomPaper(-25),
@@ -650,15 +628,9 @@
         'save-exam': async () => {
             captureEditor(); const questions = validateQuestions();
             if (!$('scan-exam-confirm').checked) throw new Error('请核对题干要求，并勾选确认。');
-            const reuseUpload = state.job?.kind === 'extract_exam' && $('scan-exam-files')?.files?.length;
             const exam = await post('/exams',{name:state.editor.name.trim(),questions,assessment_mode:'correctness'});
             state.exams.unshift(exam); renderExams(exam.id); state.editor = null; renderEditor();
-            if (reuseUpload) { const form=fileForm('scan-exam-files'); form.append('exam_id',exam.id); const sid=$('scan-student-id').value.trim(); if(sid)form.append('student_id',sid); const job=await request('/jobs',{method:'POST',body:form}); await openJob(job.id); await refreshHistory(); } else $('scan-exam-select').scrollIntoView({behavior:'smooth',block:'center'});
-        },
-        extract: async () => {
-            const form = fileForm('scan-exam-files');
-            if (state.editor) throw new Error('请先保存当前试卷草稿，再识别另一份试卷。');
-            const job = await request('/extract-exam',{method:'POST',body:form}); await openJob(job.id); await refreshHistory();
+            $('scan-exam-select').scrollIntoView({behavior:'smooth',block:'center'});
         },
         template: async () => {
             const exam = selectedExam(); const sid = $('scan-student-id').value.trim();
@@ -673,7 +645,6 @@
         history: refreshHistory,
         'open-job': button => openJob(button.dataset.id),
         'refresh-job': () => openJob(state.job.id),
-        'restore-exam': () => { state.editor = {...state.job.extracted_exam,questions:(state.job.extracted_exam.questions || []).map(normalizeQuestion)}; $('scan-editor').hidden = false; renderEditor(); },
         locate: button => { const item = state.job.sheets[Number(button.dataset.sheet)].items[Number(button.dataset.item)]; const pageId = item.page_id || state.job.pages?.[0]?.id; return showPage(pageId,item.bbox); },
         'confirm-all': () => { if (!state.job?.sheets) return; state.job.sheets.forEach(s => s.items.forEach(i => { i.confirmed = true; })); root.querySelectorAll('[data-confirm]').forEach(input => { input.checked = true; }); updateReviewState(); },
         'save-draft': async () => {

@@ -151,19 +151,19 @@ def _grade_programming(q: Dict, code: Any, paper_id: str) -> Dict:
     src = str(code or "")
     if not src.strip():
         return {"correct": None, "score": None, "max": full, "pending": True,
-                "note": "未作答（空白源码），待复核", "llm_used": False, "dimensions": {},
+                "note": "未作答（空白源码），待复核", "dimensions": {},
                 "provisional_score": None,
                 "scoring_status": scoring_completeness({}, required, ("D003",))}
     try:
         from grading.code_analyzer import analyze_code
         proxy = {"id": f"paper:{paper_id}:{q['no']}", "type": "programming",
                  "kp_id": q.get("kp_id"), "stem": q.get("stem", "")}
-        dims = analyze_code(src, proxy, include_dynamic=True, include_llm=False)
+        dims = analyze_code(src, proxy, include_dynamic=True)
         overall = programming_overall(dims)
         status = scoring_completeness(dims, required, ("D003",))
     except Exception as exc:                       # noqa: BLE001
         return {"correct": None, "score": None, "max": full, "pending": True,
-                "note": f"静态分析不可用（{type(exc).__name__}），转人工", "llm_used": False,
+                "note": f"静态分析不可用（{type(exc).__name__}），转人工",
                 "dimensions": {}, "provisional_score": None,
                 "scoring_status": scoring_completeness({}, required, ("D003",))}
     dim_out = {k: {"score": round(v.score, 4) if valid_score(v.score) else None,
@@ -174,7 +174,7 @@ def _grade_programming(q: Dict, code: Any, paper_id: str) -> Dict:
     return {"correct": None if pending else overall >= WEAK_THRESHOLD,
             "score": None if pending else round(full * overall, 4), "max": full,
             "pending": pending, "note": "静态分析仅供审阅，缺少完整且已验证的评分证据，待复核" if pending else None,
-            "llm_used": False, "dimensions": dim_out, "scoring_status": status,
+            "dimensions": dim_out, "scoring_status": status,
             "provisional_score": round(full * overall, 4) if overall is not None else None}
 
 
@@ -238,7 +238,6 @@ def grade(paper_id: str, answers: Dict[str, Any], student_id: Optional[str] = No
         "skipped": skipped,
         "pending_nos": pending_nos,
         "pending_kps": _pending_kps(graded),
-        "llm_used": False,
         "diagnosis_merged": False,
         "notes": [
             "编程题静态分析仅供审阅；待复核题不计入正式总分、班级均分或知识点掌握度。",
@@ -401,8 +400,8 @@ if __name__ == "__main__":                              # 自检
     for p in ps:
         print(" ", p["paper_id"], p["title"], f'{p["complete_count"]}/{p["question_count"]}',
               "KP", p["kp_count"])
-    p = load_paper("hnp_c_final")
-    v = paper_view("hnp_c_final")
+    p = load_paper("c_final_demo")
+    v = paper_view("c_final_demo")
     leak = [q["no"] for q in v["questions"] if "answer" in q or "reference_code" in q]
     print("题面泄题字段:", leak or "无 ✓")
     # 构造一份作答：选择全按正确答案、填空按答案、编程给参考代码
@@ -416,7 +415,7 @@ if __name__ == "__main__":                              # 自检
             ans[str(q["no"])] = [g[0] for g in q["answer_groups"]]
         else:
             ans[str(q["no"])] = q["reference_code"]
-    r = grade("hnp_c_final", ans, student_id="__selftest__")
+    r = grade("c_final_demo", ans, student_id="__selftest__")
     obj_full = obj_got = 0.0
     for it in r["items"]:
         if it["graded"] and it["type"] != "programming":
