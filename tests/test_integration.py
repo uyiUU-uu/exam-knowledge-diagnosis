@@ -66,3 +66,14 @@ def test_scores_export_fast_path(dp, kg, monkeypatch):
     rows = _read_csv(resp)
     assert rows[0] == ["学号", "内部编号", "答题总数", "答对数", "正确率(%)"]
     assert len(rows) - 1 == len(dp.student_map)
+
+
+def test_scores_use_the_same_threshold_precision_as_the_student_view(dp, kg):
+    from api.routers.integration import scores_response
+
+    class BoundaryModel:
+        def get_student_mastery(self, _sid, kp_ids, _device):
+            return [0.39999, 0.39991] + [0.5] * (len(kp_ids) - 2)
+
+    rows = _read_csv(scores_response(dp, kg, BoundaryModel(), student_id="1"))
+    assert rows[1][rows[0].index("模型估计薄弱知识点数")] == "1"

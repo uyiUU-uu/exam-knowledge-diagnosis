@@ -129,3 +129,32 @@ def test_build_learning_path_no_weak(kg):
     result = build_learning_path(kg, mastery)
     assert result["total_steps"] == 0
     assert result["path"] == []
+
+
+def test_learning_path_keeps_association_through_intermediate_node(kg):
+    """42→43→44 中 43 为一般，路径仍需先学 42，再学 44。"""
+    for intermediate in (.5, .6):
+        mastery = {42: .3, 43: intermediate, 44: .1}
+        roots = build_root_cause_analysis(kg, mastery)
+        result = build_learning_path(kg, mastery)
+        assert roots["root_count"] == result["root_count"] == 1
+        assert [(p["kp_id"], p["layer"]) for p in result["path"]] == [(42, 0), (44, 1)]
+        assert result["graph"]["edges"] == [
+            {"source": 42, "target": 44, "chain": [42, 43, 44]}
+        ]
+
+
+def test_learning_path_stops_at_mastered_or_missing_intermediate(kg):
+    for mastery in ({42: .3, 43: .61, 44: .1}, {42: .3, 44: .1}):
+        result = build_learning_path(kg, mastery)
+        assert build_root_cause_analysis(kg, mastery)["root_count"] == result["root_count"] == 2
+        assert all(p["layer"] == 0 for p in result["path"])
+        assert result["graph"]["edges"] == []
+
+
+def test_practice_targets_match_available_questions(kg):
+    path = build_learning_path(kg, {k: .2 for k in kg.nodes})
+    for step in path["stages"]:
+        for practice in step["stages"][1:3]:
+            assert practice["target_correct"] == len(practice["questions"]) <= 2
+            assert all(q["question_id"] for q in practice["questions"])

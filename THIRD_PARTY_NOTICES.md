@@ -1,6 +1,6 @@
 # 第三方组件与许可声明
 
-本软件（基于知识图谱的考后薄弱知识点定位系统）在开发与运行中使用了以下第三方组件。
+本软件（基于知识图谱的C语言考后薄弱知识点定位系统 V1.0）在开发与运行中使用了以下第三方组件。
 各组件的著作权与许可归其原作者所有，本软件按其许可条款使用。
 
 ## 一、运行时依赖（Python）
@@ -11,6 +11,7 @@
 | NumPy | >=1.24.0,<3.0.0 | BSD-3-Clause | 数值计算、知识图谱邻接矩阵 |
 | pandas | >=2.0.0,<3.1.0 | BSD-3-Clause | 成绩单解析与统计 |
 | FastAPI | >=0.100.0,<0.142.0 | MIT | 后端 Web 框架与接口文档 |
+| Pydantic | >=2,<3 | MIT | 请求数据建模与校验 |
 | Uvicorn | >=0.22.0,<0.53.0 | BSD-3-Clause | ASGI 服务器 |
 | python-dotenv | >=1.0.0,<2.0.0 | BSD-3-Clause | 读取 .env 配置 |
 | python-multipart | >=0.0.6,<0.1.0 | Apache-2.0 | 表单与文件上传解析 |
@@ -31,20 +32,21 @@
 
 | 组件 | 版本 | 许可 | 用途 |
 | --- | --- | --- | --- |
-| Apache ECharts | 5.x（`frontend/vendor/echarts.min.js`） | Apache-2.0 | 掌握度雷达图、热力图、分布图表 |
+| Apache ECharts | 5.4.3（`frontend/vendor/echarts.min.js`） | Apache-2.0 | 掌握度雷达图、热力图、分布图表 |
 
-ECharts 许可全文见 `frontend/vendor/LICENSE`（Apache License 2.0），署名声明见
+仓库内的构建文件与 npm 的 echarts@5.4.3 发布包 dist/echarts.min.js 逐字节一致。
+ECharts 许可全文见 `frontend/vendor/LICENSE`（含子组件说明），d3.js 的许可见 `frontend/vendor/licenses/LICENSE-d3`。署名声明见
 `frontend/vendor/NOTICE`；引用方式为未修改的原样文件，文件头部 ASF 声明保留。
 
 ## 四、字体与图形资源
 
 | 资源 | 许可 | 用途 |
 | --- | --- | --- |
-| STSong-Light（ReportLab 内置 CID 字体） | 随 ReportLab 分发（Adobe CID 字体，可自由使用） | 答题模板 PDF 中的中文字体 |
-| 界面图形 | 本软件自绘（CSS/SVG） | 界面图标与装饰 |
+| STSong-Light（CID 字体名） | 由 PDF 阅读环境提供字形，仓库不分发字体文件 | 答题模板 PDF 中的中文字体 |
+| 界面图形 | 界面样式与内联 SVG | 界面图标与装饰 |
 
 ## 五、使用约定
 
-1. 上述组件均以未修改的库形式被引用，本软件未对其源码做二次分发或修改。
+1. Python 组件由安装工具获取。仓库随附 ECharts 浏览器构建文件及其许可与署名。
 2. 若需再分发本软件，请一并保留本声明及上述组件的许可声明。
-3. 本软件不包含、不调用任何生成式人工智能模型或外部云服务。
+3. 核心诊断在本机运行，未接入生成式模型。该描述仅指运行功能。

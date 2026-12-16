@@ -1,31 +1,17 @@
-# -*- coding: utf-8 -*-
-"""期末试卷题库与批改（"上传写作结果直接批改"的落地实现）。
+"""按试卷题号批改本地 C 语言练习卷。
 
-与既有批改链路（grading/）的关系
---------------------------------
-既有 `grading/` 是为**系统内题库**（data/exam_bank.py 的 J/F/P/S 题号）设计的，
-入口要求「学号 + Q001 式题号」。而真实期末试卷是另一套东西：题号 1–35、
-含单选（既有题库根本没有）、多空填空、编程题带参考代码，且题目从未入库。
+每份试卷以独立编号关联题面、标准答案、分值和知识点。学生题面不含答案。
+单选题按选项判定，填空题逐空给分。编程题的静态分析提供复核依据，缺少
+完整评分证据时保留待复核状态。材料不完整的题目跳过，单列原因。
 
-本模块补齐这一层：
-    试卷 JSON（data/exam_papers/*.json） → 题面 → 学生作答 → 判分 → 按 kp 聚合
-
-判分策略（诚实标注，不假装全能）
-- 单选：字母精确匹配，确定性判分。
-- 填空：**逐空**比对，支持数值和显式等价答案；C 标识符区分大小写，
-  字符串保留内部空白；按确定判对的空给部分分，歧义转复核。
-- 编程：静态分析只提供审阅证据；完整量规及核心逻辑未经验证时，
-  正式分数为空、标记待复核，不进入总分和知识点掌握度。
-- 题面残缺的题（complete=False）：**不参与判分**，明确列入 skipped 并说明原因，
-  绝不按 0 分计入（否则会把"题面缺失"算成"学生不会"）。
-
-数据安全：本模块只写 `data/paper_results/`，**不触碰** progress_data.json /
-grade_records.json / review_queue.json，也不并入认知诊断（避免污染既有 252 人底座）。
+结果按试卷编号写入 data/paper_results/。卷内知识点得分率单独统计，
+不写入训练数据或改变已发布的诊断模型。
 """
 import json
 import copy
 import math
 import os
+import re
 import sys
 import time
 from typing import Any, Dict, List, Optional
@@ -51,6 +37,12 @@ class PaperNotFound(PaperError):
 
 # ==================== 读取 ====================
 
+def valid_paper_id(paper_id: str) -> bool:
+    """试卷编号是跨平台文件名的一部分，不接受路径分隔符和设备名。"""
+    return (isinstance(paper_id, str) and re.fullmatch(r"[\w-]+", paper_id) is not None
+            and not re.fullmatch(r"CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]", paper_id, re.I))
+
+
 def list_papers() -> List[Dict]:
     if not os.path.isdir(PAPERS_DIR):
         return []
@@ -74,11 +66,16 @@ def list_papers() -> List[Dict]:
 
 
 def load_paper(paper_id: str) -> Dict:
+    if not valid_paper_id(paper_id):
+        raise PaperNotFound("无效的试卷编号")
     path = os.path.join(PAPERS_DIR, f"{paper_id}.json")
     if not os.path.exists(path):
         raise PaperNotFound(f"试卷不存在: {paper_id}")
     with open(path, encoding="utf-8") as f:
-        return json.load(f)
+        paper = json.load(f)
+    if paper.get("paper_id") != paper_id:
+        raise PaperNotFound("试卷编号与文件名不一致")
+    return paper
 
 
 def paper_view(paper_id: str) -> Dict:
@@ -183,7 +180,7 @@ def _grade_programming(q: Dict, code: Any, paper_id: str) -> Dict:
 def grade(paper_id: str, answers: Dict[str, Any], student_id: Optional[str] = None) -> Dict:
     """批改一份试卷作答。
 
-    answers: {"1": "A", "16": ["b", "b", "b"], "34": "代码文本"}
+    answers: {"1": "C", "3": ["20"], "5": "代码文本"}
     """
     paper = load_paper(paper_id)
     items, skipped = [], []
@@ -199,10 +196,10 @@ def grade(paper_id: str, answers: Dict[str, Any], student_id: Optional[str] = No
         if not q["complete"]:
             skipped.append({"no": q["no"], "type_label": TYPE_LABEL[q["type"]],
                             "kp_name": q.get("kp_name"),
-                            "reason": "题面残缺（文档内代码断裂），暂停批改",
+                            "reason": "题目资料不完整，暂停批改",
                             "detail": q.get("incomplete_reason")})
             items.append({**base, "graded": False, "correct": None, "score": 0.0, "max": 0.0,
-                          "pending": False, "note": "题面残缺·暂停批改"})
+                          "pending": False, "note": "资料不完整，暂停批改"})
             continue
         if q["type"] == "choice":
             r = _grade_choice(q, given)
@@ -240,8 +237,8 @@ def grade(paper_id: str, answers: Dict[str, Any], student_id: Optional[str] = No
         "pending_kps": _pending_kps(graded),
         "diagnosis_merged": False,
         "notes": [
-            "编程题静态分析仅供审阅；待复核题不计入正式总分、班级均分或知识点掌握度。",
-            "本结果仅写入 data/paper_results/，未并入认知诊断底座，不污染既有学情数据。",
+            "编程题静态分析仅供审阅。待复核题暂不计入正式总分、班级均分及知识点得分率。",
+            "本卷结果单独保存，不参与诊断模型训练。",
         ],
     }
 
@@ -315,6 +312,8 @@ def _kp_summary(graded: List[Dict]):
 # ==================== 结果落盘 ====================
 
 def save_result(result: Dict) -> str:
+    if not valid_paper_id(result["paper_id"]):
+        raise PaperNotFound("无效的试卷编号")
     os.makedirs(RESULTS_DIR, exist_ok=True)
     path = os.path.join(RESULTS_DIR, f"{result['paper_id']}.jsonl")
     with open(path, "a", encoding="utf-8") as f:      # append-only，保留交卷历史
@@ -371,6 +370,8 @@ def _read_result(result: Dict) -> Dict:
 
 
 def load_results(paper_id: str, student_id: Optional[str] = None) -> List[Dict]:
+    if not valid_paper_id(paper_id):
+        return []
     path = os.path.join(RESULTS_DIR, f"{paper_id}.jsonl")
     if not os.path.exists(path):
         return []
@@ -394,47 +395,31 @@ def latest_result(paper_id: str, student_id: str) -> Optional[Dict]:
     return rows[-1] if rows else None
 
 
-if __name__ == "__main__":                              # 自检
-    ps = list_papers()
-    print("试卷数:", len(ps))
-    for p in ps:
-        print(" ", p["paper_id"], p["title"], f'{p["complete_count"]}/{p["question_count"]}',
-              "KP", p["kp_count"])
-    p = load_paper("c_final_demo")
-    v = paper_view("c_final_demo")
-    leak = [q["no"] for q in v["questions"] if "answer" in q or "reference_code" in q]
-    print("题面泄题字段:", leak or "无 ✓")
-    # 构造一份作答：选择全按正确答案、填空按答案、编程给参考代码
-    ans = {}
-    for q in p["questions"]:
-        if not q["complete"]:
-            continue
+def check_demo_paper():
+    """校验配套练习卷的分值、题面可见字段和批改状态，不读取用户答卷。"""
+    paper_id = "c_foundations_v1"
+    paper = load_paper(paper_id)
+    view = paper_view(paper_id)
+    assert paper["complete_count"] == paper["question_count"] == len(view["questions"]) == 6
+    hidden = {"answer", "answer_groups", "answer_raw", "reference_code"}
+    assert all(hidden.isdisjoint(q) for q in view["questions"]), "题面泄漏了答案字段"
+    answers = {}
+    for q in paper["questions"]:
         if q["type"] == "choice":
-            ans[str(q["no"])] = q["answer"]
+            value = q["answer"]
         elif q["type"] == "fill":
-            ans[str(q["no"])] = [g[0] for g in q["answer_groups"]]
+            value = [group[0] for group in q["answer_groups"]]
         else:
-            ans[str(q["no"])] = q["reference_code"]
-    r = grade("c_final_demo", ans, student_id="__selftest__")
-    obj_full = obj_got = 0.0
-    for it in r["items"]:
-        if it["graded"] and it["type"] != "programming":
-            obj_full += it["max"]
-            obj_got += it["score"]
-    print("按标准答案作答 —— 客观题 %s/%s" % (round(obj_got, 4), round(obj_full, 4)))
-    for it in r["items"]:
-        if it["graded"] and it["type"] == "programming":
-            print("   编程题 %d: %s/%s  %s" % (it["no"], it["score"], it["max"],
-                                               (it.get("note") or "")[:40]))
-    print("跳过残缺 %d 题，待人工 %s" % (len(r["skipped"]), r["pending_nos"] or "无"))
-    print("kp 聚合 %d 个知识点，薄弱 %d 个" % (len(r["kp_summary"]), len(r["weak_kps"])))
+            value = q["reference_code"]
+        answers[str(q["no"])] = value
+    result = grade(paper_id, answers)
+    score = result["score"]
+    assert score["full"] == paper["stated_total_score"] == 24
+    assert score["judged_got"] == score["judged_full"] == 4
+    assert result["pending_nos"] == [5, 6] and score["got"] is None
+    assert len(result["kp_summary"]) == 4 and not result["weak_kps"]
+    print(f"{paper['title']} 自检通过。全卷 24 分，客观题 4/4 分，编程题 2 道待复核。")
 
-    # 关键不变量：① 题面不得泄题；② 客观题按答案作答必须拿满分；
-    # ③ 编程静态证据不能冒充正式成绩。
-    assert not leak, "题面泄漏了答案/参考代码"
-    assert abs(obj_got - obj_full) < 1e-6, "客观题按标准答案作答应拿满分"
-    prog = [it for it in r["items"] if it["graded"] and it["type"] == "programming"]
-    assert all(it["score"] is None and it["pending"] for it in prog), "静态证据应待复核"
-    # 残缺题不得计入总分（否则把「题面缺失」当成「学生不会」）
-    assert all(it["max"] == 0 for it in r["items"] if not it["complete"]), "残缺题不得计入分母"
-    print("自检通过 ✓（未写盘）")
+
+if __name__ == "__main__":
+    check_demo_paper()

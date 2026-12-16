@@ -148,6 +148,78 @@ def test_class_stats_counts_roster_registration(app):
     assert body['pending_student_ids'] == []
 
 
+def test_class_report_uses_student_numbers_for_practice_records(app, tmp_path):
+    from utils.progress_tracker import ProgressTracker
+    from utils.question_bank import QUESTIONS
+    # 模型把 S015、S037 编为 1 和 2。学号 1 是名单外的另一名学生。
+    app.state.data_processor = _processor(("S015", "S037"))
+    tracker = app.state.tracker = ProgressTracker(tmp_path)
+    question = QUESTIONS[0]["id"]
+    tracker.add_practice(15, question, [1], False)
+    tracker.add_practice(15, question, [1], True)
+    tracker.add_practice(37, question, [1], False)
+    tracker.add_practice(1, question, [1], False)
+    result = TestClient(app).get('/api/class-report', headers=headers('teacher-a', 'teacher')).json()
+    assert result["active_students"] == 2
+    assert result["total_practice"] == 3
+    assert result["common_wrong"][0]["wrong_count"] == 1
+
+
+def test_mastery_thresholds_agree_across_diagnosis_report_and_prescription(app, tmp_path):
+    from utils.progress_tracker import ProgressTracker
+    from utils.report_generator import build_student_report_data
+    state = app.state
+    state.tracker = ProgressTracker(tmp_path)
+    state.data_processor = _processor(("S015",))
+    state.model.get_student_mastery = lambda *_: np.array([.39999, .60001, .3999])
+    client = TestClient(app)
+    auth_headers = headers('teacher-a', 'teacher')
+    mastery = client.get('/api/mastery/S015', headers=auth_headers).json()
+    assert [item["status"] for item in mastery["details"]] == ["一般", "一般", "薄弱"]
+    recommendation = client.get('/api/recommend/S015', headers=auth_headers).json()
+    prescription = client.get('/api/prescription/S015', headers=auth_headers).json()
+    report = build_student_report_data(state.kg, state.model, state.data_processor, 'cpu', 1)
+    assert mastery["weak_count"] == recommendation["weak_kp_count"] == report["weak_count"] == 1
+    assert report["medium_count"] == 2 and report["strong_count"] == 0
+    assert prescription["summary"]["total_weak"] == 1
+    assert prescription["diagnosis"][0]["class_avg"] is None
+    assert prescription["diagnosis"][0]["peer_pct"] is None
+
+
+def test_prescription_keeps_version_even_when_no_weak_points(app, tmp_path):
+    from utils.progress_tracker import ProgressTracker
+    app.state.tracker = ProgressTracker(tmp_path)
+    client = TestClient(app)
+    auth_headers = headers('teacher-a', 'teacher')
+    result = client.get('/api/prescription/1', headers=auth_headers).json()
+    assert result["summary"]["total_weak"] == 0 and result["stages"] == []
+    assert result["model_metadata"]["version"] == "synthetic-current"
+    assert result["generated_at"]
+    assert client.get('/api/explain/1/999', headers=auth_headers).status_code == 404
+
+
+def test_prescription_and_html_use_the_same_indirect_chain(app, tmp_path):
+    from api import SOFTWARE_NAME, SOFTWARE_VERSION
+    from utils.progress_tracker import ProgressTracker
+    from utils.report_generator import build_student_report_data, render_report_html
+    state = app.state
+    state.tracker = ProgressTracker(tmp_path)
+    for kp_id, node in state.kg.nodes.items():
+        node.name = f"KP{kp_id}"
+    assert state.kg.add_edge(1, 2) and state.kg.add_edge(2, 3)
+    state.model.get_student_mastery = lambda *_: [.3, .5, .2]
+    client = TestClient(app)
+    result = client.get('/api/prescription/1', headers=headers('teacher-a', 'teacher')).json()
+    first, last = result["stages"]
+    assert first["items"][0]["kp_id"] == 1 and first["items"][0]["drives"] == 1
+    assert last["items"][0]["kp_id"] == 3
+    report = build_student_report_data(state.kg, state.model, state.data_processor, 'cpu', 1)
+    page = render_report_html(report)
+    assert page.count(f"{SOFTWARE_NAME} {SOFTWARE_VERSION}") == 3
+    assert 'class="chain-node">KP2' in page and 'class="chain-leaf">KP3' in page
+    assert 'class="chain-node">KP3' not in page
+
+
 def test_draft_version_meta_carries_importer_and_class(app, users_path):
     draft = upload_drafts.create_draft(app.state.diagnosis_data_dir, _processor(),
                                        filename='synthetic.csv', owner='teacher-a')

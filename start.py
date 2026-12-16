@@ -18,12 +18,12 @@ import time
 import urllib.request
 import webbrowser
 
+from api import API_MESSAGE, SOFTWARE_NAME, SOFTWARE_VERSION
 
 BASE_DIR = Path(__file__).resolve().parent
 BACKEND_PORT = 8001
 BACKEND_READY_URL = f"http://127.0.0.1:{BACKEND_PORT}/"
 FRONTEND_URL = f"http://127.0.0.1:{BACKEND_PORT}/frontend/index.html"
-BACKEND_MESSAGE = "基于知识图谱的考后薄弱知识点定位系统 API"
 MAX_PUBLIC_JSON_BYTES = 4096
 MAX_FRONTEND_BYTES = 2 * 1024 * 1024
 BACKGROUND_FLAGS = (getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -74,7 +74,8 @@ def backend_healthy() -> bool:
         value = json.loads(content)
     except (ValueError, UnicodeError, RecursionError):
         return False
-    if not isinstance(value, dict) or value.get("message") != BACKEND_MESSAGE or value.get("docs") != "/docs":
+    if (not isinstance(value, dict) or value.get("message") != API_MESSAGE
+            or value.get("version") != SOFTWARE_VERSION or value.get("docs") != "/docs"):
         return False
     expected = frontend_digest()
     served = _public_bytes(FRONTEND_URL, "text/html", MAX_FRONTEND_BYTES) if expected else None
@@ -110,10 +111,10 @@ def start_backend(python: Path):
 
 def ensure_backend(python: Path, timeout: int) -> bool:
     if backend_healthy():
-        print("[完成] 已复用本项目的教学服务（8001）。", flush=True)
+        print(f"[完成] 已复用本项目的教学服务（端口 {BACKEND_PORT}）。", flush=True)
         return True
     if port_in_use(BACKEND_PORT):
-        print("[错误] 8001 被其他服务、其他项目副本或未就绪服务占用；未停止任何进程。", flush=True)
+        print(f"[错误] {BACKEND_PORT} 被其他服务、其他项目副本或未就绪服务占用；未停止任何进程。", flush=True)
         print("       请确认该端口的服务后重试。", flush=True)
         return False
     if not python.is_file():
@@ -124,9 +125,9 @@ def ensure_backend(python: Path, timeout: int) -> bool:
     except OSError:
         print("[错误] 无法启动教学服务；请检查 Python 环境和本地目录权限。", flush=True)
         return False
-    print(f"[等待] 教学服务加载中（最多 {timeout} 秒，后台运行）。", flush=True)
+    print(f"[等待] 教学服务加载中（最多 {timeout} 秒，后台进程 PID {process.pid}）。", flush=True)
     if wait_backend(timeout, process):
-        print("[完成] 教学服务已就绪（8001）。", flush=True)
+        print(f"[完成] 教学服务已就绪（端口 {BACKEND_PORT}）。", flush=True)
         return True
     print("[错误] 教学服务未就绪；没有打开错误的页面，也没有停止现有服务。", flush=True)
     print("       可在本机查看 data/runtime-logs/desktop-backend.log；不要公开其中的教育数据。", flush=True)
@@ -146,12 +147,15 @@ def _seconds(value: str) -> int:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="一键启动本机教学系统，不调用付费模型。")
+    parser = argparse.ArgumentParser(description=f"启动 {SOFTWARE_NAME} {SOFTWARE_VERSION}")
     parser.add_argument("--backend-python", type=Path, default=Path(os.environ.get("C_EDU_PYTHON") or sys.executable))
     parser.add_argument("--backend-timeout", type=_seconds, default=90)
     parser.add_argument("--no-browser", action="store_true", help="只启动和检查服务，不打开浏览器。")
     args = parser.parse_args(argv)
-    print("基于知识图谱的考后薄弱知识点定位系统 · 考后诊断、批改与练习", flush=True)
+    print(f"{SOFTWARE_NAME} {SOFTWARE_VERSION}", flush=True)
+    if not (BASE_DIR / "data/users.json").is_file():
+        print("[提示] 首次使用请先创建管理员：python tools/create_admin.py --user-id admin", flush=True)
+        print("       若在服务启动后新增或修改 .env，请重启服务以加载配置。", flush=True)
     if not ensure_backend(args.backend_python.resolve(), args.backend_timeout):
         return 1
     url = frontend_url()
@@ -164,7 +168,7 @@ def main(argv=None) -> int:
             print("[提示] 无法自动打开浏览器，请手动访问下方地址。", flush=True)
     print(f"[页面] {url}", flush=True)
     print("后台服务会继续运行；关闭本启动窗口不会停止服务。", flush=True)
-    print("[完成] 教学服务已就绪，可以使用批改、诊断与练习。", flush=True)
+    print("[完成] 页面已就绪。首次使用时，请等待后台训练完成后再查看诊断。", flush=True)
     return 0
 
 

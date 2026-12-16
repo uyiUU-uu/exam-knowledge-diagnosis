@@ -45,7 +45,8 @@ def get_device(request: Request):
 
 
 # 依赖：学号解析
-from utils.student_id import resolve_sid
+from utils.student_id import parse_student_id, resolve_sid
+from utils.analysis import WEAK_THRESHOLD, mastery_level, mastery_scores
 from api.security import (require_authenticated, require_student_or_teacher, require_teacher,
                           owns_active_dataset, same_student_id)
 from utils.remediation_tasks import tasks
@@ -114,7 +115,7 @@ def _get_mastery_map(request, student_id: int) -> Dict[int, float]:
     device = get_device(request)
     all_kp_ids = kg.get_all_kp_ids()
     mastery = model.get_student_mastery(internal_student_id(request, student_id), all_kp_ids, device)
-    return {int(all_kp_ids[i]): float(mastery[i]) for i in range(len(all_kp_ids))}
+    return mastery_scores(all_kp_ids, mastery)
 
 
 # ==================== 辅助函数 ====================
@@ -161,12 +162,8 @@ def get_mastery(request: Request, student_id: int = Depends(resolve_sid)):
     require_student_or_teacher(request, student_id)
     """获取指定学生的知识掌握度"""
     kg = get_kg(request)
-    model = get_model(request)
-    device = get_device(request)
-
-    all_kp_ids = kg.get_all_kp_ids()
     try:
-        mastery = model.get_student_mastery(internal_student_id(request, student_id), all_kp_ids, device)
+        mastery = _get_mastery_map(request, student_id)
     except HTTPException:
         raise
     except Exception as e:
@@ -175,15 +172,14 @@ def get_mastery(request: Request, student_id: int = Depends(resolve_sid)):
 
     # 组织返回数据
     details = []
-    for i, kp_id in enumerate(all_kp_ids):
+    for kp_id, mastery_val in mastery.items():
         kp = kg.nodes[kp_id]
-        mastery_val = float(mastery[i])
         details.append({
             "kp_id": kp_id,
             "kp_name": kp.name,
             "chapter": kp.chapter,
-            "mastery": round(mastery_val, 4),
-            "status": "掌握" if mastery_val > 0.6 else ("薄弱" if mastery_val < 0.4 else "一般"),
+            "mastery": mastery_val,
+            "status": mastery_level(mastery_val),
             "difficulty": kp.difficulty
         })
 
@@ -191,17 +187,17 @@ def get_mastery(request: Request, student_id: int = Depends(resolve_sid)):
     details.sort(key=lambda x: x["mastery"], reverse=True)
 
     # 统计
-    strong = sum(1 for d in details if d["mastery"] > 0.6)
-    weak = sum(1 for d in details if d["mastery"] < 0.4)
+    strong = sum(1 for d in details if d["status"] == "掌握")
+    weak = sum(1 for d in details if d["status"] == "薄弱")
     medium = len(details) - strong - weak
 
     return {
         "student_id": student_id,
-        "total_kp": len(all_kp_ids),
+        "total_kp": len(mastery),
         "strong_count": strong,
         "weak_count": weak,
         "medium_count": medium,
-        "average_mastery": round(float(np.mean(mastery)), 4),
+        "average_mastery": round(float(np.mean(list(mastery.values()))), 4),
         "details": details,
         "radar_data": _build_radar_data(details),
         "heatmap_data": _build_heatmap_data(details),
@@ -248,7 +244,7 @@ def get_class_stats(request: Request):
             "kp_id": kp_id,
             "kp_name": kg.get_kp_name(kp_id),
             "avg_mastery": round(float(kp_avg[i]), 4),
-            "mastery_level": "掌握" if kp_avg[i] > 0.6 else ("薄弱" if kp_avg[i] < 0.4 else "一般")
+            "mastery_level": mastery_level(round(float(kp_avg[i]), 4))
         })
 
     # 找出班级最薄弱的知识点
@@ -305,7 +301,14 @@ def get_class_report(request: Request):
     lock = getattr(tracker_store, "_lock", None)
     with lock if lock is not None else nullcontext():
         records = [dict(record) for record in tracker_store.data.get("records", [])]
-    visible_ids = {row["internal_id"] for row in ready_students}
+    # 练习进度按归一化学号持久化。模型为每次导入分配的行号可能与学号
+    # 完全不同，不能用作练习归属条件。
+    visible_ids = set()
+    for row in ready_students:
+        try:
+            visible_ids.add(parse_student_id(row["student_id"]))
+        except HTTPException:
+            continue  # 无法映射到练习学号的旧名单行
     scoped = [record for record in records if record["student_id"] in visible_ids]
     latest = {(record["student_id"], record["question_id"]): record for record in scoped}
 
@@ -353,17 +356,12 @@ def get_recommendation(student_id: int = Depends(resolve_sid), request: Request 
     """获取个性化复习推荐"""
     require_student_or_teacher(request, student_id)
     kg = get_kg(request)
-    model = get_model(request)
-    device = get_device(request)
-
-    all_kp_ids = kg.get_all_kp_ids()
-    mastery = model.get_student_mastery(internal_student_id(request, student_id), all_kp_ids, device)
+    mastery = _get_mastery_map(request, student_id)
 
     # 找薄弱知识点
     weak_kps = []
-    for i, kp_id in enumerate(all_kp_ids):
-        m = float(mastery[i])
-        if m < 0.4:
+    for kp_id, m in mastery.items():
+        if m < WEAK_THRESHOLD:
             weak_kps.append({
                 "kp_id": kp_id,
                 "kp_name": kg.get_kp_name(kp_id),
@@ -384,7 +382,7 @@ def get_recommendation(student_id: int = Depends(resolve_sid), request: Request 
             "prerequisites": [{
                 "kp_id": p,
                 "kp_name": kg.get_kp_name(p),
-                "mastery": round(float(mastery[all_kp_ids.index(p)]), 4) if p in all_kp_ids else None
+                "mastery": mastery.get(p)
             } for p in prereqs],
             "related_kps": [{
                 "kp_id": r_id,
@@ -432,9 +430,7 @@ def _stage_days(stage_no: int, total: int) -> str:
         return "第 1 天"
     if stage_no == 1:
         return "第 1–2 天"
-    if stage_no == total:
-        return f"第 {total} 天"
-    return f"第 {stage_no} 天"
+    return f"第 {stage_no + 1} 天"
 
 
 _STAGE_GOALS = {
@@ -503,37 +499,35 @@ def _get_class_mastery_matrix(request, all_kp_ids):
     matrix = {kp_id: [] for kp_id in all_kp_ids}
     for sid in student_ids:
         m = model.get_student_mastery(sid, all_kp_ids, device)
-        for i, kp_id in enumerate(all_kp_ids):
-            matrix[kp_id].append(float(m[i]))
+        for kp_id, score in mastery_scores(all_kp_ids, m).items():
+            matrix[kp_id].append(score)
     _class_mastery_cache.update({"model": request.app.state.model, "dp": dp, "sig": sig, "val": matrix})
     return matrix
 
 
-def _build_stages(path, kg) -> List[Dict]:
+def _build_stages(path, edges) -> List[Dict]:
     """把学习路径按 layer 分组成阶段，每阶段附具体错因与可作答的练习题"""
     from utils.error_patterns import get_error_patterns_resolved
 
     if not path:
         return []
+    children = {item["kp_id"]: set() for item in path}
+    for edge in edges:
+        children[edge["source"]].add(edge["target"])
     total_stages = max(p["layer"] for p in path) + 1
     stages = []
     for layer in range(total_stages):
         items = [p for p in path if p["layer"] == layer]
-        stage_kps = {it["kp_id"] for it in items}
-        later = [p for p in path if p["layer"] > layer]
-        driven = sum(1 for p in later
-                     if any(pr in stage_kps for pr in kg.nodes[p["kp_id"]].prerequisites))
+        driven = len({target for it in items for target in children[it["kp_id"]]})
         enriched = []
         for it in items:
             pat = get_error_patterns_resolved(it["kp_id"], limit=3)
-            drives = sum(1 for p in later
-                         if it["kp_id"] in kg.nodes[p["kp_id"]].prerequisites)
             enriched.append({
                 "kp_id": it["kp_id"],
                 "kp_name": it["kp_name"],
                 "mastery": it["mastery"],
                 "role": it["role"],
-                "drives": drives,
+                "drives": len(children[it["kp_id"]]),
                 "errors": pat["errors"],
                 "practices": pat["practices"],
                 "practice_questions": pat["practice_questions"],
@@ -552,6 +546,8 @@ def _build_stages(path, kg) -> List[Dict]:
 
 
 def _stage_why(stage_no: int, total: int, n_items: int, n_driven: int) -> str:
+    if total == 1:
+        return f"这 {n_items} 个薄弱点之间未发现需要排序的前置关系，可分别练习并复测。"
     if stage_no == 1:
         base = f"这 {n_items} 个点处在最上游，是后面知识点的前置"
         return (base + f"，与后面 {n_driven} 个薄弱点有关联；建议先核查并用新题复测。" if n_driven > 0
@@ -652,23 +648,14 @@ def get_prescription(request: Request, student_id: int = Depends(resolve_sid)):
     remediation_plan = build_plan(failure_types)
 
     weak_ids = sorted(
-        (k for k, m in mastery_map.items() if m < 0.4),
+        (k for k, m in mastery_map.items() if m < WEAK_THRESHOLD),
         key=lambda k: mastery_map[k],
     )
     recheck = {"days": 3, "text": "建议 3 天后复诊，系统将更新进步曲线"}
 
-    if not weak_ids:
-        return {
-            "student_id": student_id,
-            "summary": {"total_weak": 0, "root_count": 0,
-                        "average_mastery": round(float(np.mean(list(mastery_map.values()))), 4)},
-            "diagnosis": [], "stages": [], "recheck": recheck, "code_advice": code_advice, "code_remediation": remediation_plan,
-        }
-
-    from utils.analysis import build_learning_path, build_root_cause_analysis
+    from utils.analysis import build_learning_path
     lp = build_learning_path(kg, mastery_map)
-    root_cause = build_root_cause_analysis(kg, mastery_map)
-    class_matrix = _get_class_mastery_matrix(request, all_kp_ids)
+    class_matrix = _get_class_mastery_matrix(request, all_kp_ids) if weak_ids else {}
 
     diagnosis = []
     for kp_id in weak_ids:
@@ -676,14 +663,15 @@ def get_prescription(request: Request, student_id: int = Depends(resolve_sid)):
         pat = get_error_patterns_resolved(kp_id, limit=3)
         student_m = mastery_map[kp_id]
         class_list = class_matrix.get(kp_id, [])
-        class_avg = float(np.mean(class_list)) if class_list else 0.0
+        # 学生只可见本人，或名单中仅一人时，没有其他同学可作对比。
+        has_peers = len(class_list) > 1
         diagnosis.append({
             "kp_id": kp_id,
             "kp_name": kg.get_kp_name(kp_id),
             "chapter": kg.nodes[kp_id].chapter,
             "mastery": round(student_m, 4),
-            "class_avg": round(class_avg, 4),
-            "peer_pct": round(_percentile(student_m, class_list), 4),
+            "class_avg": round(float(np.mean(class_list)), 4) if has_peers else None,
+            "peer_pct": round(_percentile(student_m, class_list), 4) if has_peers else None,
             "errors": pat["errors"],
             "practices": pat["practices"],
             "practice_questions": pat["practice_questions"],
@@ -696,11 +684,11 @@ def get_prescription(request: Request, student_id: int = Depends(resolve_sid)):
         "model_metadata": model_metadata(request),
         "summary": {
             "total_weak": len(weak_ids),
-            "root_count": root_cause.get("root_count", 0),
+            "root_count": lp["root_count"],
             "average_mastery": round(float(np.mean(list(mastery_map.values()))), 4),
         },
         "diagnosis": diagnosis,
-        "stages": _build_stages(lp["path"], kg),
+        "stages": _build_stages(lp["path"], lp["graph"]["edges"]),
         "recheck": recheck,
         "code_advice": code_advice,
         "code_remediation": remediation_plan,
@@ -709,7 +697,6 @@ def get_prescription(request: Request, student_id: int = Depends(resolve_sid)):
 
 
 def _queue_practice_evidence(request, raw_student_id, question, correct, submission_id=None):
-    from utils.student_id import parse_student_id
     sid = parse_student_id(raw_student_id)
     # 新的练习证据先落盘排队，等待显式重新训练；当前神经模型仍为最近一次完整版本，
     # 会话统计则立即更新。
@@ -826,7 +813,6 @@ class PracticeSubmission(BaseModel):
 @router.post("/practice/submit")
 def submit_practice(payload: PracticeSubmission, request: Request):
     """持久化练习的原始作答，便于错题讲解时还原学生当时的答案。"""
-    from utils.student_id import parse_student_id
     from utils.item_master import require_practice_key, ItemMasterError
     from utils.question_bank import get_question_by_id
     sid = parse_student_id(payload.student_id)
@@ -902,6 +888,8 @@ def get_explanation(student_id: int = Depends(resolve_sid), kp_id: int = Path(..
     require_student_or_teacher(request, student_id)
     mastery_map = _get_mastery_map(request, student_id)
     kg = request.app.state.kg
+    if kp_id not in kg.nodes:
+        raise HTTPException(status_code=404, detail="当前图谱中未找到该知识点")
     from utils.enhanced import explain_kp
     return explain_kp(request.app.state.tracker, kg, mastery_map, student_id, kp_id)
 

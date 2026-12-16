@@ -1,0 +1,86 @@
+{
+  "paper_id": "c_foundations_v1",
+  "title": "C语言程序设计基础练习卷（演示）",
+  "source": "系统配套练习卷，采用模拟课堂情境。",
+  "stated_total_score": 24,
+  "sections": [
+    {"title": "一、单选题（2 题，共 2 分）", "type": "choice", "question_nos": [1, 2]},
+    {"title": "二、填空题（2 题，共 2 分）", "type": "fill", "question_nos": [3, 4]},
+    {"title": "三、编程题（2 题，共 20 分）", "type": "programming", "question_nos": [5, 6]}
+  ],
+  "question_count": 6,
+  "complete_count": 6,
+  "incomplete_nos": [],
+  "questions": [
+    {
+      "no": 1,
+      "type": "choice",
+      "stem": "实验室有 37 块实验板，每组分发 5 块。用表达式 37 % 5 计算分完所有整组后剩余的块数，结果是多少？",
+      "score": 1,
+      "complete": true,
+      "options": {"A": "7", "B": "5", "C": "2", "D": "0"},
+      "answer": "C",
+      "kp_id": 12,
+      "kp_name": "算术运算符",
+      "chapter": "运算符与表达式"
+    },
+    {
+      "no": 2,
+      "type": "choice",
+      "stem": "用字符数组存储实验室编号，声明为 char label[] = \"LAB7\";。表达式 sizeof label 的值是多少？",
+      "score": 1,
+      "complete": true,
+      "options": {"A": "4", "B": "5", "C": "6", "D": "8"},
+      "answer": "B",
+      "kp_id": 50,
+      "kp_name": "字符串的定义与存储",
+      "chapter": "字符串"
+    },
+    {
+      "no": 3,
+      "type": "fill",
+      "stem": "执行以下代码后，total 的值为 ____。\nint total = 0;\nfor (int i = 2; i <= 8; i += 2) {\n    total += i;\n}",
+      "score": 1,
+      "complete": true,
+      "answer_groups": [["20"]],
+      "blank_count": 1,
+      "kp_id": 27,
+      "kp_name": "for循环",
+      "chapter": "控制结构"
+    },
+    {
+      "no": 4,
+      "type": "fill",
+      "stem": "已知 int a[] = {6, 11, 4}; int *p = a + 1;，表达式 *(p + 1) 的值为 ____。",
+      "score": 1,
+      "complete": true,
+      "answer_groups": [["4"]],
+      "blank_count": 1,
+      "kp_id": 44,
+      "kp_name": "指针与数组",
+      "chapter": "指针"
+    },
+    {
+      "no": 5,
+      "type": "programming",
+      "stem": "用 C 语言编写程序，先读入人数 n（1 至 100），再将 n 个整数成绩（0 至 100）依次读入数组，数据以空白分隔。按输入顺序查找第一个低于 60 分的成绩，输出它的位置（从 1 开始计数）。若全部及格，输出 0。\n输入示例：5 82 60 58 43 90\n输出示例：3",
+      "score": 10,
+      "complete": true,
+      "reference_code": "#include <stdio.h>\n\nint main(void) {\n    int n, scores[100], position = 0;\n    if (scanf(\"%d\", &n) != 1 || n < 1 || n > 100) return 1;\n    for (int i = 0; i < n; ++i) {\n        if (scanf(\"%d\", &scores[i]) != 1) return 1;\n    }\n    for (int i = 0; i < n; ++i) {\n        if (scores[i] < 60) {\n            position = i + 1;\n            break;\n        }\n    }\n    printf(\"%d\\n\", position);\n    return 0;\n}\n",
+      "kp_id": 41,
+      "kp_name": "数组查找算法",
+      "chapter": "数组"
+    },
+    {
+      "no": 6,
+      "type": "programming",
+      "stem": "实验平台用 P 表示通过，用 F 表示未通过。用 C 语言编写程序，读入一个长度为 1 至 100 且仅由大写字母 P、F 组成的字符串，输出最长连续通过次数。若没有通过记录，输出 0。\n输入示例：PPFPPPF\n输出示例：3",
+      "score": 10,
+      "complete": true,
+      "reference_code": "#include <stdio.h>\n\nint main(void) {\n    char history[101];\n    int streak = 0, best = 0;\n    if (scanf(\"%100s\", history) != 1) return 1;\n    for (int i = 0; history[i] != '\\0'; ++i) {\n        if (history[i] == 'P') {\n            ++streak;\n            if (streak > best) best = streak;\n        } else {\n            streak = 0;\n        }\n    }\n    printf(\"%d\\n\", best);\n    return 0;\n}\n",
+      "kp_id": 53,
+      "kp_name": "字符串应用",
+      "chapter": "字符串"
+    }
+  ]
+}

@@ -251,7 +251,7 @@
 
         // ==================== 期末考试（学生端）：逐题作答 → 交卷批改 → 考点处方 ====================
         // 与「答卷批改」的区别：那条链路面向系统内题库的答题卡 CSV；
-        // 这里是真实期末试卷（题号 1–35，含单选/多空填空/编程），逐题作答后一键交卷。
+        // 这里使用独立试卷（含单选、多空填空、编程），逐题作答后一键交卷。
         let fePaper = null;          // 当前试卷题面（后端已剔除答案与参考代码）
         const feAnswers = {};        // {题号: 作答}；单选=字母，填空=按空顺序数组，编程=源码文本
         let feOwner = null, feRevision = 0, feListRequest = 0, feSubmissionPending = false, fePrescriptionRequest = 0;
@@ -344,8 +344,8 @@
         function renderExamSheet(paper) {
             let html = `<div class="card">
                 <div class="card-title">${esc(paper.title)}</div>
-                <div class="fe-meta">共 ${paper.question_count} 题，其中 <b>${paper.complete_count}</b> 题可批改；
-                原卷题面不全的 ${(paper.incomplete_nos || []).length} 题已暂停批改（不作答也不会扣分）。</div>
+                <div class="fe-meta">共 ${paper.question_count} 题，可批改 <b>${paper.complete_count}</b> 题。
+                ${paper.incomplete_nos?.length ? '题面不全的题目暂停批改，不计入总分。' : ''}</div>
             </div>`;
             (paper.sections || []).forEach(sec => {
                 html += `<div class="fe-sec">${esc(sec.title)}</div>`;
@@ -370,7 +370,7 @@
                     <div class="fe-q-head"><span class="fe-no">第 ${q.no} 题</span>${badges}
                         <span class="q-badge" style="background:#fff3e0;color:#ef6c00;">题面不全 · 暂停批改</span></div>
                     <div class="fe-stem" style="color:#999;">${esc(q.stem || '')}</div>
-                    <div class="fe-verdict hold">原卷此处代码断裂（网页爬取存档缺失），无法判分，已从总分中剔除。</div>
+                    <div class="fe-verdict hold">题面信息不完整，本题不计入总分。</div>
                 </div>`;
             }
             let body = '';
@@ -516,10 +516,10 @@
                 </div>
                 <table class="fe-kp-table"><tr><th>大题</th><th>题量</th><th>得分</th><th>正确率</th></tr>${secRows}</table>
                 <div class="card-title" style="margin-top:16px;font-size:14px;">已判题知识点表现</div>
-                ${(r.pending_nos || []).length ? '<p style="font-size:13px;color:#8d6e00;">待复核题暂不计入知识点判定；总分和正确率将在复核完成后确定。</p>' : ''}
+                ${(r.pending_nos || []).length ? '<p style="font-size:13px;color:#8d6e00;">待复核题暂不计入知识点判定；请按题号核对原答卷，已判分值只覆盖确认项目。</p>' : ''}
                 <table class="fe-kp-table"><tr><th>知识点</th><th>章节</th><th>得分</th><th>掌握度</th><th>判定</th><th>涉及题号</th></tr>${kpRows}</table>
                 <div class="fe-actions"><button class="btn-primary" onclick="loadExamPrescription()">查看本次考试处方</button></div>
-                ${skipped.length ? `<div class="fe-verdict hold" style="margin-top:12px;">题面不全未判分：第 ${skipped.map(s => s.no).join('、')} 题（原卷代码断裂，未计入总分）</div>` : ''}
+                ${skipped.length ? `<div class="fe-verdict hold" style="margin-top:12px;">题面不全未判分：第 ${skipped.map(s => s.no).join('、')} 题（未计入总分）</div>` : ''}
                 ${(r.pending_nos || []).length ? `<div class="fe-verdict hold">待人工复核：第 ${r.pending_nos.join('、')} 题</div>` : ''}
             </div><div id="fe-rx"></div>`;
             resEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -580,7 +580,7 @@
                     </div>
                     <div class="rx-foot">
                         ${(rx.notes || []).map(n => `<div>${esc(n)}</div>`).join('')}
-                        ${skipped.length ? `<div style="margin-top:6px;">题面不全未判分：第 ${skipped.map(x => x.no).join('、')} 题（原卷代码断裂，未计入总分）</div>` : ''}
+                        ${skipped.length ? `<div style="margin-top:6px;">题面不全未判分：第 ${skipped.map(x => x.no).join('、')} 题（未计入总分）</div>` : ''}
                     </div>
                 </div>`;
         }
@@ -643,7 +643,7 @@
         }
 
         function masteryColor(m) {
-            if (m >= 0.6) return '#43a047';
+            if (m > 0.6) return '#43a047';
             if (m >= 0.4) return '#ffb300';
             // 薄弱区间红色渐变：掌握度越低颜色越深
             const t = Math.max(0, Math.min(1, (0.4 - m) / 0.4));
@@ -654,7 +654,12 @@
         }
 
         async function loadTrace() {
-            const sid = document.getElementById('trace-select').value;
+            const select = document.getElementById('trace-select');
+            const sid = select.value, owner = currentAuthContext();
+            const current = () => owner === currentAuthContext() && sid === select.value;
+            document.getElementById('root-cause-list').innerHTML = loadingHTML();
+            document.getElementById('learning-path-list').textContent = '';
+            echarts.getInstanceByDom(document.getElementById('chart-trace-dag'))?.clear();
             if (!sid) {
                 document.getElementById('root-cause-list').innerHTML =
                     emptyHTML('暂无学生数据，请先到"导入导出"页上传成绩单');
@@ -667,19 +672,20 @@
                 ]);
                 const rc = await rcRes.json();
                 const lp = await lpRes.json();
+                if (!current()) return;
+                if (!rcRes.ok || !lpRes.ok) throw new Error(rc.detail || lp.detail || '溯源请求失败');
                 renderRootCauses(rc);
                 renderTraceDAG(lp);
                 renderLearningPath(lp);
             } catch (e) {
-                document.getElementById('root-cause-list').innerHTML =
-                    `<p style="color:#d32f2f;">加载失败：${e.message}</p>`;
+                if (current()) document.getElementById('root-cause-list').innerHTML = errorHTML(e.message);
             }
         }
 
         function renderRootCauses(data) {
             const list = document.getElementById('root-cause-list');
             if (data.total_weak === 0) {
-                list.innerHTML = '<div class="path-empty">🎉 该学生没有薄弱知识点，全部掌握！</div>';
+                list.innerHTML = '<div class="path-empty">当前没有低于薄弱阈值的知识点。</div>';
                 return;
             }
             if (data.roots.length === 0) {
@@ -952,6 +958,7 @@
                     document.getElementById('upload-area').style.pointerEvents = '';
                     document.getElementById('upload-area').style.opacity = '';
                     document.getElementById('progress-bar').style.width = '100%';
+                    document.getElementById('progress-label').textContent = '诊断模型已发布';
                     const ev = st.evaluation || {};
                     resDiv.innerHTML = `<div style="padding:16px;background:#e8f5e9;border-radius:8px;color:#2e7d32;">
                         <strong>✅ 训练完成，诊断版本已切换</strong><br/>
@@ -975,6 +982,7 @@
                     clearInterval(uploadPollTimer);
                     document.getElementById('upload-area').style.pointerEvents = '';
                     document.getElementById('upload-area').style.opacity = '';
+                    document.getElementById('progress-label').textContent = '诊断模型发布失败';
                     showUploadError(resDiv, st.error || '训练失败');
                     if (publishingDraftId) {
                         publishingDraftId = null;

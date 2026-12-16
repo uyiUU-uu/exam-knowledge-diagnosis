@@ -1,168 +1,200 @@
-# -*- coding: utf-8 -*-
-"""把期末试卷 PDF 解析为系统可用的试卷数据（脱敏）。
+"""将已获授权、含文本层的试卷 PDF 转为本地试卷。请人工核对题面、答案和个人信息。
 
-解析流程：
-    PDF 文本层 → 逐行切分（题号 / 选项 / 【答案】/ 代码）→ 判定题型
-    → 回填知识图谱知识点 → 写入 data/exam_papers/<paper_id>.json
+格式：题号后接句点或顿号，题干中注明分值（如“（2 分）”），每题用【答案】
+分隔题面与解答。单选题按 A 至 D 分行列出选项。多空题使用“第1空：… 第2空：…”。
+可通过 --kp-map 提供题号到知识点编号的 JSON 对象，如 {"1": 12, "2": 50}。
 
-设计要点：
-- 只做「忠实解析」，不修补任何题面内容；题型由选项、答案与分值判定。
-- 输出不含院校名称与来源网站等无关信息，标题统一标注「脱敏演示」。
-- 知识点按题干实际考点映射（KP_MAP），映射表可审计、可修改。
-
-用法：
-    python tools/parse_exam_paper.py --pdf 试卷.pdf --paper-id c_final_demo
-    python tools/parse_exam_paper.py --pdf 试卷.pdf --check     # 只打印摘要，不写盘
+    python tools/parse_exam_paper.py --pdf 试卷.pdf --check
+    python tools/parse_exam_paper.py --pdf 试卷.pdf --paper-id course_01 --kp-map mapping.json
 """
 import argparse
 import json
-import os
 import re
 import sys
+from pathlib import Path
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, ROOT)
-OUT_DIR = os.path.join(ROOT, "data", "exam_papers")
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from utils.paper_bank import PAPERS_DIR, RESULTS_DIR, TYPE_LABEL, valid_paper_id
 
-QNO = re.compile(r"^(\d+)\s*[.、]\s*(.*)$", re.S)
-OPT = re.compile(r"^([A-D])\s*[.、]\s*(.*)$", re.S)
-ANS = re.compile(r"^【答案】\s*(.*)$", re.S)
-BLANK = re.compile(r"第\s*(\d)\s*空\s*[:：]\s*(.+?)(?=\s*第\s*\d\s*空|$)", re.S)
-SCORE = re.compile(r"[（(]\s*(\d+)\s*分\s*[）)]")
-CODE_LINE = re.compile(r"^(#include|#define|[{}]|int |char |float |double |for\s*\(|while\s*\(|"
-                       r"if\s*\(|return |printf|puts|gets|scanf|max=|a\[|i\+\+|j\+\+)")
-
-# 题号 → 知识点 ID。依据题干实际考查内容判定，可逐题调整。
-KP_MAP = {1: 12, 2: 50, 3: 16, 4: 12, 5: 63, 6: 53}
+OUT_DIR = Path(PAPERS_DIR)
+QNO = re.compile(r"^(\d+)(?:\.(?!\d)|、)\s*(.*)$")
+OPT = re.compile(r"^([A-D])[.、]\s*(.*)$")
+ANS = re.compile(r"^【答案】\s*(.*)$")
+BLANK = re.compile(r"第\s*(\d+)\s*空\s*[:：]\s*(.*?)(?=\s*第\s*\d+\s*空|$)", re.S)
+SCORE = re.compile(r"[（(]\s*(\d+(?:\.\d+)?)\s*分\s*[）)]")
+SECTION = re.compile(r"^[一二三四五六七八九十]+、")
+CODE = re.compile(r"^(?:#\s*(?:include|define)|(?:void|int|char|float|double|long|static)\s+\w+\s*\()", re.M)
 
 
 def pdf_lines(path):
-    """提取 PDF 文本并切成「一行一段」，供逐行解析。"""
+    """提取文本层，以换行隔开相邻页。"""
+    import pypdfium2 as pdfium
     try:
-        import pypdfium2 as pdfium
-    except ImportError as exc:                       # pragma: no cover
-        raise SystemExit("需要 pypdfium2 才能解析 PDF，请先安装依赖") from exc
-    document = pdfium.PdfDocument(path)
-    text = "".join(page.get_textpage().get_text_range() for page in document)
-    text = text.replace("\r", "\n")
-    # 同一行里混排的答案与小题标题先拆成独立行，避免串行
-    text = text.replace("【答案】", "\n【答案】")
-    for mark in ("一、", "二、", "三、", "四、"):
-        text = re.sub(rf"(?<!^)(?<!\n)\s*{mark}", f"\n{mark}", text)
-    return [line.strip() for line in text.split("\n") if line.strip()]
+        pdf = pdfium.PdfDocument(path)
+    except pdfium.PdfiumError as exc:
+        raise ValueError("无法读取 PDF，请检查文件是否有效且未加密") from exc
+    with pdf as document:
+        pages = []
+        for page in document:
+            textpage = page.get_textpage()
+            pages.append(textpage.get_text_bounded())
+            textpage.close()
+            page.close()
+    text = "\n".join(pages).replace("【答案】", "\n【答案】")
+    return [line.strip() for line in text.splitlines() if line.strip()]
 
 
 def parse_lines(lines):
-    """把文本行解析为题目原始结构（题号 / 题干 / 选项 / 答案 / 代码）。"""
+    """只把答案标记前的内容放进题面，保留题干中的代码。"""
     questions, current = [], None
+    in_answer = False
     for line in lines:
+        if SECTION.match(line):
+            current = None
+            continue
         match = QNO.match(line)
-        if match and not OPT.match(line):
-            current = {"no": int(match.group(1)), "stem": match.group(2).strip(),
-                       "options": {}, "answer_raw": "", "code_lines": []}
+        if match:
+            current = {"no": int(match[1]), "stem": match[2].strip(),
+                       "options": {}, "answer_raw": ""}
             questions.append(current)
+            in_answer = False
             continue
         if current is None:
             continue
-        option = OPT.match(line)
-        if option:
-            current["options"][option.group(1)] = option.group(2).strip()
-            continue
         answer = ANS.match(line)
+        option = OPT.match(line)
         if answer:
-            current["answer_raw"] = answer.group(1).strip()
-            continue
-        if CODE_LINE.match(line):
-            current["code_lines"].append(line)
-            continue
-        current["stem"] = (current["stem"] + " " + line).strip()
+            in_answer = True
+            current["answer_raw"] = answer[1].strip()
+        elif in_answer:
+            current["answer_raw"] = (current["answer_raw"] + "\n" + line).strip()
+        elif option:
+            current["options"][option[1]] = option[2].strip()
+        else:
+            current["stem"] = (current["stem"] + "\n" + line).strip()
     return questions
 
 
-def build_question(raw, kg):
-    """按选项、答案与分值判定题型，并回填知识点。"""
+def build_question(raw, kg, kp_map=None):
+    """缺少题面、分值或可用答案时暂停批改，未指定映射的题不归入知识点。"""
     no = raw["no"]
-    code = "\n".join(raw["code_lines"]).strip()
-    score_match = SCORE.search(raw["stem"])
+    stem = raw["stem"]
+    answer = raw["answer_raw"].strip()
+    match = SCORE.search(stem)
+    score = float(match[1]) if match else None
+    issues = []
+    if not SCORE.sub("", stem).strip():
+        issues.append("缺少题干")
+    if not score:
+        issues.append("未识别到有效分值")
+    q = {"no": no, "stem": stem, "score": score}
     if raw["options"]:
-        qtype, score = "choice", 1
-    elif code or not raw["answer_raw"]:
-        qtype, score = "programming", int(score_match.group(1)) if score_match else 10
+        options = raw["options"]
+        key = answer.upper()
+        q.update(type="choice", options=options, answer=key)
+        if len(options) < 2 or not all(options.values()) or key not in options:
+            issues.append("单选题选项或答案不完整")
+    elif CODE.search(answer) or "编程" in stem:
+        q.update(type="programming", reference_code=answer)
+        if not CODE.search(answer):
+            issues.append("未识别到参考代码")
     else:
-        qtype = "fill"
-        score = int(score_match.group(1)) if score_match else None
-
-    question = {"no": no, "type": qtype, "stem": raw["stem"], "score": score, "complete": True}
-    if qtype == "choice":
-        question["options"] = raw["options"]
-        question["answer"] = (raw["answer_raw"] or "").strip()[:1] or None
-    elif qtype == "fill":
-        groups = [body for _no, body in BLANK.findall(raw["answer_raw"] or "")]
-        question["answer_groups"] = [[alt.strip() for alt in re.split(r"\s*或\s*", g) if alt.strip()]
-                                     for g in groups]
-        question["blank_count"] = len(groups)
-    else:
-        question["reference_code"] = code
-        question["answer_raw"] = raw["answer_raw"]
-
-    kp_id = KP_MAP.get(no)
-    node = kg.nodes.get(kp_id) if kp_id else None
-    question["kp_id"] = kp_id
-    question["kp_name"] = node.name if node else None
-    question["chapter"] = node.chapter if node else None
-    return question
+        blanks = BLANK.findall(answer)
+        if blanks and [int(n) for n, _ in blanks] != list(range(1, len(blanks) + 1)):
+            issues.append("空号不连续")
+        bodies = [body for _, body in blanks] if blanks else [answer]
+        groups = [[alt.strip() for alt in body.split("或") if alt.strip()] for body in bodies]
+        q.update(type="fill", answer_groups=groups, blank_count=len(groups))
+        if not all(groups):
+            issues.append("缺少填空答案")
+    kp_id = (kp_map or {}).get(str(no))
+    if kp_id is not None and (type(kp_id) is not int or kp_id not in kg.nodes):
+        raise ValueError(f"第 {no} 题的知识点编号无效")
+    node = kg.nodes.get(kp_id)
+    q.update(kp_id=kp_id, kp_name=node.name if node else None,
+             chapter=node.chapter if node else None, complete=not issues)
+    if issues:
+        q["incomplete_reason"] = "、".join(issues)
+    return q
 
 
 def build_paper(questions, paper_id, title):
-    def nos(qtype):
-        return [q["no"] for q in questions if q["type"] == qtype]
-
+    if not questions:
+        raise ValueError("未识别到题目，请检查 PDF 文本层及题号格式")
+    if len({q["no"] for q in questions}) != len(questions) or any(q["no"] < 1 for q in questions):
+        raise ValueError("全卷题号应为互不重复的正整数")
+    sections = []
+    for qtype, label in TYPE_LABEL.items():
+        rows = [q for q in questions if q["type"] == qtype]
+        if not rows:
+            continue
+        points = (f"共 {sum(q['score'] for q in rows):g} 分" if all(q["score"] for q in rows)
+                  else "分值待核对")
+        prefix = "一二三"[len(sections)]
+        sections.append({"title": f"{prefix}、{label}题（{len(rows)} 题，{points}）",
+                         "type": qtype, "question_nos": [q["no"] for q in rows]})
+    incomplete = [q["no"] for q in questions if not q["complete"]]
     return {
         "paper_id": paper_id,
         "title": title,
-        "source": "脱敏演示试卷：由期末试卷 PDF 文本解析生成，仅用于系统功能验证",
-        "stated_total_score": sum(q["score"] or 0 for q in questions),
-        "sections": [
-            {"title": "一、单选题（共 15 分，每题 1 分）", "type": "choice", "question_nos": nos("choice")},
-            {"title": "二、填空题", "type": "fill", "question_nos": nos("fill")},
-            {"title": "三、简答题（编程题）", "type": "programming",
-             "question_nos": nos("programming")},
-        ],
+        "source": "本地 PDF 文本解析",
+        "stated_total_score": sum(q["score"] for q in questions) if all(q["score"] for q in questions) else None,
+        "sections": sections,
         "question_count": len(questions),
-        "complete_count": len(questions),
-        "incomplete_nos": [],
+        "complete_count": len(questions) - len(incomplete),
+        "incomplete_nos": incomplete,
         "questions": questions,
     }
 
 
-def main():
-    parser = argparse.ArgumentParser()
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="解析试卷 PDF。仅使用获授权的试卷，请自行核对并移除个人信息。")
     parser.add_argument("--pdf", required=True, help="待解析的试卷 PDF 路径")
-    parser.add_argument("--paper-id", default="c_final_demo", help="试卷编号（同时作为文件名）")
-    parser.add_argument("--title", default="C语言程序设计期末试卷（脱敏演示）")
+    parser.add_argument("--paper-id", help="新试卷编号，写入时必填，不能覆盖已有试卷")
+    parser.add_argument("--kp-map", type=Path, help="题号到知识点编号的 JSON 对象")
+    parser.add_argument("--title", default="C语言程序设计练习卷")
     parser.add_argument("--check", action="store_true", help="只打印摘要，不写盘")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    paper_id = args.paper_id or ("preview" if args.check else "")
+    if not valid_paper_id(paper_id):
+        parser.error("请用 --paper-id 指定新编号，只能包含字母、数字、下划线或连字符")
+    path = OUT_DIR / f"{paper_id}.json"
+    if not args.check and (path.exists() or (Path(RESULTS_DIR) / f"{paper_id}.jsonl").exists()):
+        parser.error("该编号已有试卷或历史成绩，请使用其他编号")
 
     from knowledge_graph.kg_builder import KnowledgeGraph
+    from utils.diagnosis_state import active_bundle
     kg = KnowledgeGraph()
-    if not kg.load_from_file(os.path.join(ROOT, "data", "kg_state.json")):
-        kg.build_graph()
-
-    questions = [build_question(raw, kg) for raw in parse_lines(pdf_lines(args.pdf))]
-    paper = build_paper(questions, args.paper_id, args.title)
-
-    print(f"题目总数: {paper['question_count']}   总分: {paper['stated_total_score']}")
-    for question in questions:
-        print(f"  Q{question['no']:<3}{question['type']:<12} KP{question['kp_id']} "
-              f"{question['kp_name']}  {question['stem'][:26]}")
-    if args.check:
-        return 0
-
-    os.makedirs(OUT_DIR, exist_ok=True)
-    path = os.path.join(OUT_DIR, f"{args.paper_id}.json")
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(paper, f, ensure_ascii=False, indent=1)
-    print("已写入", os.path.relpath(path, ROOT))
+    try:
+        mapping = json.loads(args.kp_map.read_text(encoding="utf-8-sig")) if args.kp_map else {}
+        if not isinstance(mapping, dict):
+            raise ValueError("知识点映射须为 JSON 对象")
+        if mapping:
+            bundle = active_bundle()
+            graph = bundle[0] / "kg.json" if bundle else ROOT / "data/kg_state.json"
+            if graph.exists():
+                if not kg.load_from_file(graph):
+                    raise ValueError("当前知识图谱无效")
+            else:
+                kg.build_graph()
+        questions = [build_question(raw, kg, mapping) for raw in parse_lines(pdf_lines(args.pdf))]
+        paper = build_paper(questions, paper_id, args.title)
+        if mapping.keys() - {str(q["no"]) for q in questions}:
+            raise ValueError("知识点映射包含未识别的题号")
+        print(f"题目总数 {paper['question_count']}，可批改 {paper['complete_count']}，"
+              f"总分 {paper['stated_total_score'] or '待核对'}")
+        for q in questions:
+            print(f"  第 {q['no']} 题  {TYPE_LABEL[q['type']]}  {q['kp_name'] or '未关联知识点'}  "
+                  f"{q['stem'][:26]}  {q.get('incomplete_reason', '')}")
+        if args.check:
+            return 0
+        OUT_DIR.mkdir(parents=True, exist_ok=True)
+        with path.open("x", encoding="utf-8") as f:
+            json.dump(paper, f, ensure_ascii=False, indent=2)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    print("已写入", path)
     return 0
 
 

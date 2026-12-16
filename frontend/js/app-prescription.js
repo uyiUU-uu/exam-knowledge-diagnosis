@@ -326,8 +326,8 @@
             if (!picks.length) return '';
             return `
                 <div class="rx-cheat">
-                    <div class="rx-cheat-h">今天只要背这三句
-                        <i>按先修顺序取最前面的 3 个点，背下来就够了，别贪多</i></div>
+                    <div class="rx-cheat-h">优先复习要点
+                        <i>按先修顺序最多列出 3 个知识点，复习后用练习检验</i></div>
                     <ol>
                         ${picks.map((p, i) => `<li>
                             <span class="rx-cheat-no">${i + 1}</span>
@@ -389,13 +389,18 @@
                 return;
             }
             list.innerHTML = loadingHTML();
-            const res = await fetch(`${API_BASE}/api/prescription/${sid}`);
-            const data = await res.json();
-            if (!data.diagnosis || data.diagnosis.length === 0) {
-                list.innerHTML = emptyHTML('该学生没有薄弱知识点，全部掌握！');
-                return;
+            const owner = currentAuthContext();
+            const current = () => owner === currentAuthContext() && sid === document.getElementById('recommend-select').value;
+            try {
+                const res = await fetch(`${API_BASE}/api/prescription/${sid}`);
+                const data = await res.json();
+                if (!current()) return;
+                if (!res.ok || !Array.isArray(data.diagnosis)) throw new Error(data.detail || '处方暂不可用');
+                list.innerHTML = data.diagnosis.length ? renderPrescription(data)
+                    : emptyHTML('当前没有低于薄弱阈值的知识点。');
+            } catch (error) {
+                if (current()) list.innerHTML = errorHTML(error.message);
             }
-            list.innerHTML = renderPrescription(data);
         }
 
         // 学习处方渲染：优先补 → 薄弱分布 → 诊断 Dx（按严重度分档）→ 处方 R → 复诊
@@ -412,7 +417,9 @@
                 rootIds: rxRootIds(data.stages),
                 showClassAvg: true,     // 该接口提供班级均值与同伴百分位
                 rubric: `历史诊断掌握度 < ${rxPct(TH)} 记为薄弱，分重度 / 中度 / 轻度三档`,
-                source: '252 人认知诊断底座（历史模考记录）',
+                source: data.model_metadata?.version
+                    ? `诊断版本 ${data.model_metadata.version}${data.model_metadata.stale ? '（有新记录待更新）' : ''}`
+                    : '当前认知诊断模型',
             });
             return `
                 <div class="rx-sheet rx-pad">

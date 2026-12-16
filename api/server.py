@@ -18,10 +18,11 @@ from contextlib import asynccontextmanager
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.append(PROJECT_ROOT)
 
-# Compose 会注入环境变量；本地直接运行 uvicorn 时也读取项目 .env。
-# 否则注册可以写入账号，但登录会因 AUTH_TOKEN_SECRET 缺失而失败。
+from api import API_MESSAGE, SOFTWARE_NAME, SOFTWARE_VERSION
+
+# 支持 Windows 编辑器保存的带 BOM 的 UTF-8 配置，环境变量优先。
 from dotenv import load_dotenv
-load_dotenv(os.path.join(PROJECT_ROOT, ".env"), override=False)
+load_dotenv(os.path.join(PROJECT_ROOT, ".env"), override=False, encoding="utf-8-sig")
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -274,7 +275,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="基于知识图谱的考后薄弱知识点定位系统", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title=SOFTWARE_NAME, version=SOFTWARE_VERSION, lifespan=lifespan)
 
 _cors_origins = [origin.strip() for origin in os.environ.get(
     "CORS_ALLOW_ORIGINS", "http://127.0.0.1:8001,http://localhost:8001").split(",") if origin.strip()]
@@ -319,7 +320,7 @@ app.include_router(integration.router)
 
 @app.get("/")
 def root():
-    return {"message": "基于知识图谱的考后薄弱知识点定位系统 API", "docs": "/docs"}
+    return {"message": API_MESSAGE, "version": SOFTWARE_VERSION, "docs": "/docs"}
 
 
 @app.get("/api/system/storage-status")
@@ -335,7 +336,6 @@ from api.routers.grading import _parse_batch_csv, _grade_batch_sync, _run_grade_
 from api.routers.training import _start_rebuild_job
 from api.routers.exam import _build_session_diagnosis, _session_mastery
 from api.routers.grading import _build_class_excel, _gen_grade_report_html, _esc_html, _safe_filename
-from api.routers.grading import get_grader, get_grade_store, get_exam_sessions, get_tracker
 from api.routers.grading import get_grader, get_grade_store, get_exam_sessions, get_tracker
 from api.routers.diagnosis import _get_mastery_map, _get_class_mastery_matrix, _build_stages
 from api.routers.grading import collect_question_kps, parse_student_id as _parse_student_id

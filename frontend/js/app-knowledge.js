@@ -23,7 +23,7 @@
                 <div class="stat-card"><div class="stat-value">${kgData.nodes.length}</div><div class="stat-label">知识点总数</div></div>
                 <div class="stat-card"><div class="stat-value">${chData.length}</div><div class="stat-label">章节数</div></div>
                 <div class="stat-card"><div class="stat-value">${kgData.edges.length}</div><div class="stat-label">知识点关联数</div></div>
-                <div class="stat-card"><div class="stat-value">${kgData.nodes.length}</div><div class="stat-label">覆盖知识点（企业要求≥50）</div></div>
+                <div class="stat-card"><div class="stat-value">${kgData.nodes.filter(n => !n.prerequisites?.length).length}</div><div class="stat-label">无前置要求的知识点</div></div>
             `;
         }
 
@@ -288,7 +288,7 @@
                 <div class="stat-card"><div class="stat-value">${kgData.nodes.length}</div><div class="stat-label">知识点总数</div></div>
                 <div class="stat-card"><div class="stat-value">${chData.length}</div><div class="stat-label">章节数</div></div>
                 <div class="stat-card"><div class="stat-value">${kgData.edges.length}</div><div class="stat-label">知识点关联数</div></div>
-                <div class="stat-card"><div class="stat-value">${kgData.nodes.length}</div><div class="stat-label">覆盖知识点（企业要求≥50）</div></div>`;
+                <div class="stat-card"><div class="stat-value">${kgData.nodes.filter(n => !n.prerequisites?.length).length}</div><div class="stat-label">无前置要求的知识点</div></div>`;
         }
 
         function renderChapterChart(chapters) {
@@ -320,9 +320,9 @@
                 sel.removeAttribute('data-filled');
                 throw e;   // 交给 guard 渲染区块级错误态
             }
-            const optionText = s => `${esc(s.student_name)}${s.registered ? '' : '（未注册）'}${s.approval_status === 'pending' ? '（待审核）' : ''} (正确率${s.accuracy})`;
+            const optionText = s => `${esc(s.student_name)}${s.registered ? '' : '（未注册）'}${s.approval_status === 'pending' ? '（待审核）' : ''} (正确率 ${(s.accuracy * 100).toFixed(1)}%)`;
             sel.innerHTML = list.length > 0
-                ? list.map(s => `<option value="${s.student_id}">${optionText(s)}</option>`).join('')
+                ? list.map(s => `<option value="${esc(s.student_id)}">${optionText(s)}</option>`).join('')
                 : '<option value="">请先导入数据</option>';
             sel.dataset.filled = '1';
             // 统一交互：进入/切换学生即出诊断，不必再点「查看诊断」
@@ -330,7 +330,13 @@
         }
 
         async function loadStudentMastery() {
-            const sid = document.getElementById('student-select').value;
+            const select = document.getElementById('student-select');
+            const sid = select.value, owner = currentAuthContext();
+            const current = () => owner === currentAuthContext() && sid === select.value;
+            for (const id of ['chart-radar','chart-distribution','chart-heatmap']) {
+                echarts.getInstanceByDom(document.getElementById(id))?.clear();
+            }
+            for (const id of ['kp-explain-box','kp-detail-list']) document.getElementById(id).textContent = '';
             if (!sid) {
                 document.getElementById('student-stats').innerHTML =
                     emptyHTML('暂无学生数据，请先到"导入导出"页上传成绩单');
@@ -349,8 +355,7 @@
             if (!data) {
                 const detail = mRes.status === 'fulfilled'
                     ? (await mRes.value.json()).detail : '后端接口异常，请稍后重试';
-                document.getElementById('student-stats').innerHTML =
-                    emptyHTML(detail || '加载失败，请稍后重试');
+                if (current()) document.getElementById('student-stats').innerHTML = errorHTML(detail || '加载失败，请稍后重试');
                 return;
             }
 
@@ -361,6 +366,7 @@
                 (prof.mastery_uncertainty || []).forEach(u => { confMap[u.kp_id] = u; });
             }
 
+            if (!current()) return;
             // 统计卡片
             document.getElementById('student-stats').innerHTML = `
                 <div class="stat-card"><div class="stat-value">${data.total_kp}</div><div class="stat-label">知识点总数</div></div>
@@ -532,12 +538,12 @@
                 }
                 // 非"已掌握"的行提供"为什么"下钻
                 const whyBtn = d.mastery > 0.6 ? '' :
-                    `<button class="why-btn" onclick="showKPExplain(${sid}, ${d.kp_id}, '${d.kp_name}')">❓ 为什么</button>`;
+                    `<button class="why-btn" data-name="${esc(d.kp_name)}" onclick="showKPExplain(${sid}, ${d.kp_id}, this.dataset.name)">❓ 为什么</button>`;
                 return `
                 <div class="kp-item">
                     <div>
-                        <div class="kp-name">${statusText} ${d.kp_name}</div>
-                        <div class="kp-chapter">${d.chapter}</div>
+                        <div class="kp-name">${statusText} ${esc(d.kp_name)}</div>
+                        <div class="kp-chapter">${esc(d.chapter)}</div>
                     </div>
                     <div style="display:flex;align-items:center;gap:12px;">
                         ${ciHtml}
@@ -552,23 +558,30 @@
         // ====== 为什么：薄弱点可解释性下钻 ======
         async function showKPExplain(sid, kpId, kpName) {
             const box = document.getElementById('kp-explain-box');
+            const owner = currentAuthContext();
+            box.requestId = (box.requestId || 0) + 1;
+            const request = box.requestId;
+            const current = () => owner === currentAuthContext() && request === box.requestId &&
+                document.getElementById('student-select').value === String(sid);
             box.innerHTML = '<div class="explain-box">正在生成解释…</div>';
             try {
                 const res = await fetch(`${API_BASE}/api/explain/${sid}/${kpId}`);
                 if (!res.ok) throw new Error((await res.json()).detail || '生成失败');
                 const data = await res.json();
+                if (!current()) return;
                 // explanation 是逗号分隔的陈述，拆成要点呈现
                 const parts = (data.explanation || '').split(/；|;/).filter(s => s.trim());
                 box.innerHTML = `<div class="explain-box">
                     <span class="close-x" onclick="this.parentElement.remove()" title="关闭">✕</span>
-                    <div class="explain-title">为什么「${kpName}」掌握度只有 ${(data.mastery*100).toFixed(0)}%？</div>
-                    ${parts.map(p => `<div style="margin-top:4px;">· ${p}</div>`).join('')}
-                    ${data.note ? `<div class="explain-note">${data.note}</div>` : ''}
+                    <div class="explain-title">为什么「${esc(kpName)}」掌握度为 ${(data.mastery*100).toFixed(0)}%？</div>
+                    ${parts.map(p => `<div style="margin-top:4px;">· ${esc(p)}</div>`).join('')}
+                    ${data.note ? `<div class="explain-note">${esc(data.note)}</div>` : ''}
                 </div>`;
                 box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             } catch (e) {
+                if (!current()) return;
                 box.innerHTML = `<div class="explain-box" style="border-color:#d32f2f;background:#ffebee;color:#d32f2f;">
-                    <strong>解释生成失败：${e.message}</strong></div>`;
+                    <strong>解释生成失败：${esc(e.message)}</strong></div>`;
             }
         }
 
@@ -578,7 +591,14 @@
             statsDiv.innerHTML = loadingHTML();
             const res = await fetch(`${API_BASE}/api/class-stats`);
             const data = await res.json();
-            if (data.message || !data.total_students) {
+            if (!res.ok || data.message || !data.total_students) {
+                for (const id of ['chart-class-chapter', 'chart-class-weakest']) {
+                    echarts.getInstanceByDom(document.getElementById(id))?.clear();
+                }
+                if (!res.ok) {
+                    statsDiv.innerHTML = errorHTML(data.detail || '统计暂不可用');
+                    return;
+                }
                 statsDiv.innerHTML = emptyHTML(data.message || '暂无成绩数据，请先导入成绩单');
                 return;
             }
@@ -589,7 +609,7 @@
                 <div class="stat-card"><div class="stat-value">${data.total_students}</div><div class="stat-label">名单人数</div></div>
                 <div class="stat-card"><div class="stat-value">${data.total_kp}</div><div class="stat-label">知识点总数</div></div>
                 <div class="stat-card strong"><div class="stat-value">${(data.class_avg_mastery*100).toFixed(0)}%</div><div class="stat-label">班级平均掌握度</div></div>
-                <div class="stat-card weak"><div class="stat-value">${data.weakest_kps.length}</div><div class="stat-label">薄弱知识点数</div></div>
+                <div class="stat-card weak"><div class="stat-value">${Object.values(data.chapter_stats).flat().filter(item => item.mastery_level === '薄弱').length}</div><div class="stat-label">班级均值低于 40% 的知识点</div></div>
                 <div style="grid-column:1/-1;color:#555;font-size:13px;padding-top:8px;">名单来自数据集：已注册 ${registered} 人 · 待审核 ${pending} 人；未注册学生有成绩但没有账号，暂不能登录。</div>
             `;
             renderClassChapterChart(data.chapter_stats);
@@ -620,6 +640,7 @@
             chart.setOption({
                 tooltip: { trigger: 'axis' },
                 xAxis: { type: 'value', max: 1 },
+                grid: { left: 12, right: 52, bottom: 24, top: 22, containLabel: true },
                 yAxis: { type: 'category', data: weakest.map(w => w.kp_name), axisLabel: { fontSize: 10 } },
                 series: [{
                     type: 'bar',

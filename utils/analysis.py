@@ -7,17 +7,30 @@
 边方向约定：前置知识点 → 后继知识点（"学前置才能学后继"）。
 """
 
-from typing import Dict, List, Optional
+from math import isfinite
+from typing import Dict, List
 
 from knowledge_graph.kg_builder import KnowledgeGraph
 
 WEAK_THRESHOLD = 0.4  # 掌握度 < 0.4 视为薄弱（与前端状态口径一致）
+MASTERED_THRESHOLD = 0.6
+
+
+def mastery_scores(kp_ids, values) -> Dict[int, float]:
+    """按接口返回的四位小数判定，避免阈值附近的状态、人数和处方不一致。"""
+    return {int(k): round(float(v), 4) for k, v in zip(kp_ids, values, strict=True)}
+
+
+def mastery_level(score: float) -> str:
+    if score < WEAK_THRESHOLD:
+        return "薄弱"
+    return "掌握" if score > MASTERED_THRESHOLD else "一般"
 
 
 def _collect_weak_ids(kg: KnowledgeGraph, mastery_map: Dict[int, float],
                       threshold: float = WEAK_THRESHOLD) -> List[int]:
     """收集薄弱知识点ID（掌握度 < 阈值，按掌握度升序）"""
-    weak = [kp_id for kp_id, m in mastery_map.items() if kp_id in kg.nodes and m < threshold]
+    weak = [kp_id for kp_id, m in mastery_map.items() if kp_id in kg.nodes and isfinite(m) and m < threshold]
     weak.sort(key=lambda k: mastery_map[k])
     return weak
 
@@ -51,14 +64,17 @@ def build_learning_path(kg: KnowledgeGraph, mastery_map: Dict[int, float],
     """
     weak_ids = _collect_weak_ids(kg, mastery_map, threshold)
     if not weak_ids:
-        return {"total_steps": 0, "path": [], "graph": {"nodes": [], "edges": []}, "stages": []}
+        return {"total_steps": 0, "root_count": 0, "path": [], "graph": {"nodes": [], "edges": []}, "stages": []}
 
-    # 1. 根因集合（无薄弱前置的薄弱点）
-    roots = {item['kp_id'] for item in kg.analyze_weak_roots(mastery_map, weak_ids, threshold)['roots']}
+    # 1. 溯源与路径共享前置链。保留中间掌握度一般的依赖，若中间还有
+    #    薄弱点则由分段路径表达，避免为每对祖先和后代重复画边。
+    weak_set = set(weak_ids)
+    paths = kg.weak_paths(mastery_map, weak_ids, MASTERED_THRESHOLD)
+    edges = [edge for edge, chain in paths.items() if weak_set.isdisjoint(chain[1:-1])]
+    roots = weak_set - {target for _, target in edges}
 
-    # 2. 诱导子图上的拓扑排序（检测环则优雅降级为掌握度排序）
-    edges = kg.build_induced_subgraph(weak_ids)
-    order = kg.topological_sort(weak_ids)
+    # 2. 在薄弱点之间的关联图上做拓扑排序。
+    order = kg.topological_sort(weak_ids, edges)
     if order is None:
         order = sorted(weak_ids, key=lambda k: mastery_map[k])
 
@@ -97,7 +113,7 @@ def build_learning_path(kg: KnowledgeGraph, mastery_map: Dict[int, float],
             "layer": layer[kp_id],
             "difficulty": kg.nodes[kp_id].difficulty,
         })
-    graph_edges = [{"source": u, "target": v} for u, v in edges]
+    graph_edges = [{"source": u, "target": v, "chain": paths[u, v]} for u, v in edges]
 
     # 6. 新增：按拓扑顺序为每个薄弱点生成 4 阶段阶梯
     from utils.study_kit import build_kit
@@ -125,29 +141,30 @@ def build_learning_path(kg: KnowledgeGraph, mastery_map: Dict[int, float],
         }
 
         # 阶段 2：基础练习（入门）
-        basic_practices = [p for p in resolve_practices(kp_id, limit=5) if p.get("difficulty") == "入门"]
+        practices = [p for p in resolve_practices(kp_id, limit=5) if p.get("has_question")]
+        basic_practices = [p for p in practices if p.get("difficulty") == "入门"][:2]
         basic = {
             "type": "practice_basic",
             "name": "基础练习",
             "kp_id": kp_id,
             "kp_name": kp_name,
             "difficulty": "入门",
-            "questions": basic_practices[:2],
+            "questions": basic_practices,
             "completed": False,
-            "target_correct": 2,
+            "target_correct": len(basic_practices),
         }
 
         # 阶段 3：巩固练习（进阶/挑战）
-        advanced_practices = [p for p in resolve_practices(kp_id, limit=5) if p.get("difficulty") in ("进阶", "挑战")]
+        advanced_practices = [p for p in practices if p.get("difficulty") in ("进阶", "挑战")][:2]
         advanced = {
             "type": "practice_advanced",
             "name": "巩固练习",
             "kp_id": kp_id,
             "kp_name": kp_name,
             "difficulty": "进阶/挑战",
-            "questions": advanced_practices[:2],
+            "questions": advanced_practices,
             "completed": False,
-            "target_correct": 2,
+            "target_correct": len(advanced_practices),
         }
 
         # 阶段 4：达标条件

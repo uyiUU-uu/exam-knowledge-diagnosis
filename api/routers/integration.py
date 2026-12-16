@@ -8,6 +8,7 @@ from fastapi.responses import Response
 
 from api.security import require_teacher, require_student_or_teacher, same_student_id
 from utils.diagnosis_state import require_ready, model_metadata
+from utils.analysis import WEAK_THRESHOLD, mastery_scores
 from api.routers.diagnosis import consistent_diagnosis
 
 
@@ -76,9 +77,10 @@ def scores_response(processor, kg=None, model=None, device="cpu", student_id=Non
         total, correct = stats[internal]
         row = [raw, internal, total, correct, round(correct / total * 100, 2) if total else 0.0]
         if include_mastery:
-            values = [float(value) for value in model.get_student_mastery(internal, kg.get_all_kp_ids(), device)]
+            kp_ids = kg.get_all_kp_ids()
+            values = mastery_scores(kp_ids, model.get_student_mastery(internal, kp_ids, device)).values()
             row.extend([round(sum(values) / len(values) * 100, 2) if values else 0.0,
-                        sum(value < .4 for value in values), (metadata or {}).get("version", "legacy-unversioned"),
+                        sum(value < WEAK_THRESHOLD for value in values), (metadata or {}).get("version", "legacy-unversioned"),
                         (metadata or {}).get("trained_at") or "未知"])
         rows.append(row)
     return _csv_download("成绩与诊断汇总.csv", columns, rows)

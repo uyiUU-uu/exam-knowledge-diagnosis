@@ -432,13 +432,13 @@ def test_exposure_empty_items_noop(tmp_log):
 # ==================== 离线回放报告（替代 A/B） ====================
 
 def test_replay_report_contract():
-    """回放报告是评估结论的唯一来源：缺失或字段不全应显式失败。"""
-    path = os.path.join(PROJECT_ROOT, "data", "replay_eval_report.json")
-    if not os.path.exists(path):
-        pytest.skip("尚未运行 utils/replay_eval.py，无回放报告")
-
-    with open(path, encoding="utf-8") as f:
-        rep = json.load(f)
+    """从专用合成样本生成报告，避免依赖本地旧文件。"""
+    from tests.replay_eval import run
+    rep = json.loads(json.dumps(run(), allow_nan=False))
+    assert rep["source"] == "synthetic"
+    assert rep["label_reliability"]["pools"] > 0
+    for policy in rep["policies"].values():
+        assert policy["evaluated_students"] == rep["students_available"] > 0
 
     for k in ("generated_at", "k", "seed", "label_reliability", "policies", "caveat"):
         assert k in rep

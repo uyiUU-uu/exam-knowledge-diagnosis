@@ -17,7 +17,8 @@ def same_student_id(left, right):
 def require_authenticated(request: Request, allow_demo: bool = True):
     authorization = request.headers.get("Authorization", "").strip()
     if not authorization:
-        if allow_demo and os.environ.get("AUTH_REQUIRED", "false").lower() != "true":
+        # 演示账号有管理权限。仅显式关闭认证时开放，缺失、空值或拼写错误均要求登录。
+        if allow_demo and os.environ.get("AUTH_REQUIRED", "").strip().lower() == "false":
             return {"role": "demo"}
         raise HTTPException(401, "需要登录")
     if not authorization.startswith("Bearer "):

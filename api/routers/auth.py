@@ -38,8 +38,13 @@ def _load():
     try:
         with open(PATH, encoding="utf-8") as source:
             data = json.load(source)
-    except Exception:
+    except FileNotFoundError:
         data = {}
+    except (OSError, ValueError) as exc:
+        raise HTTPException(503, "账号文件读取失败，请检查备份及文件权限") from exc
+    if not isinstance(data, dict) or any(not isinstance(data.get(key, {}), dict)
+                                         for key in ("users", "classes")):
+        raise HTTPException(503, "账号文件格式异常，请联系管理员")
     data.setdefault("users", {})
     data.setdefault("classes", {})
     return data
@@ -145,6 +150,10 @@ def student_is_approved(student_id: str) -> bool:
 @router.post("/register")
 @_account_transaction
 def register(x: Credentials, request: Request):
+    if len(x.password) < 8:
+        raise HTTPException(400, "注册密码至少 8 位")
+    if not x.user_id.strip() or x.user_id.strip() != x.user_id:
+        raise HTTPException(400, "账号不能为空或带首尾空白")
     if x.role not in {"student", "teacher"}:
         raise HTTPException(400, "只能注册学生或教师账号")
     data = _load()
@@ -158,14 +167,14 @@ def register(x: Credentials, request: Request):
     record = {"password_hash": hash_password(x.password), "role": x.role}
     if x.role == "teacher":
         invite = os.environ.get("TEACHER_INVITE_CODE", "").strip()
-        if not invite or not secrets.compare_digest(x.invite_code.strip(), invite):
+        if not invite or not secrets.compare_digest(x.invite_code.strip().encode(), invite.encode()):
             raise HTTPException(403, "教师注册需要有效的邀请码")
     else:
         code = x.invite_code.strip()
         if not code:
             raise HTTPException(403, "学生注册需要教师提供的有效班级邀请码")
         matched = next(((cid, item) for cid, item in data["classes"].items()
-                        if secrets.compare_digest(str(item.get("invite_code", "")), code)), None)
+                        if secrets.compare_digest(str(item.get("invite_code", "")).encode(), code.encode())), None)
         if not matched:
             raise HTTPException(403, "学生注册需要教师提供的有效班级邀请码")
         dp = getattr(request.app.state, "data_processor", None)
@@ -187,6 +196,8 @@ def login(x: Credentials):
     user = _load()["users"].get(x.user_id)
     if not user or not verify_password(x.password, user["password_hash"]):
         raise HTTPException(401, "账号或密码错误")
+    if user.get("role") == "student" and user.get("approval_status", "approved") != "approved":
+        raise HTTPException(403, "入班申请待审核，请联系教师，审核通过后再登录")
     return {"access_token": issue_token(x.user_id, user["role"], _secret()), "token_type": "bearer", "role": user["role"], "approval_status": user.get("approval_status", "approved")}
 
 @router.get("/me")
@@ -202,6 +213,8 @@ def create_class(body: ClassCreate, request: Request):
     if claims.get("role") not in {"teacher", "admin"}:
         raise HTTPException(403, "仅教师可创建班级")
     data = _load()
+    if not body.name.strip():
+        raise HTTPException(400, "班级名称不能为空")
     class_id = "class_" + secrets.token_urlsafe(6).replace("-", "").replace("_", "")
     invite_code = secrets.token_urlsafe(6).upper()
     data["classes"][class_id] = {"id": class_id, "name": body.name.strip(), "teacher_id": str(claims["sub"]), "invite_code": invite_code}

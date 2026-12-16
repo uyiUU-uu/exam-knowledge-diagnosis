@@ -120,9 +120,7 @@ def save_policy_config(cfg: Dict) -> str:
 def resolve_policy(student_id=None) -> str:
     """决定该生走哪个策略版本 —— 支持按学号前缀做分桶灰度。
 
-    说明：本项目数据无"班级"字段（单群体 252 人），因此方案里的"班级灰度"
-    实际以 **学号前缀分桶 + 单群体前后对照** 落地；多班部署后把班级映射成
-    前缀即可复用同一机制。
+    成绩记录中没有独立的班级字段，策略匹配直接使用配置中的学号前缀。
     """
     cfg = policy_config()
     buckets = cfg.get("buckets") or {}

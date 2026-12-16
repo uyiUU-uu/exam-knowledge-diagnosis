@@ -66,6 +66,21 @@ def test_add_edge_rejects_cycle():
     assert 5 not in kg.nodes[3].prerequisites
 
 
+def test_adjacency_follows_dependencies_instead_of_node_numbers():
+    """动态加边后，编号逆序的链与正序链应具有相同的衰减规律。"""
+    kg = KnowledgeGraph()
+    for nid in (2, 4, 6, 8):
+        kg.add_node(KnowledgePoint(nid, f"节点{nid}", "测试", .5))
+    for pre, post in ((2, 8), (8, 6), (6, 4)):
+        assert kg.add_edge(pre, post)
+    assert kg.adjacency_matrix[2, 4] == .25
+    assert kg.adjacency_matrix[4, 2] == 0
+    assert kg.add_edge(2, 6)
+    assert kg.adjacency_matrix[2, 4] == .5
+    assert kg.remove_edge(6, 4)
+    assert kg.adjacency_matrix[2, 4] == 0
+
+
 def test_save_load_roundtrip():
     kg = _build_kg()
     kg.add_node(KnowledgePoint(id=66, name="动态新增", chapter="测试",

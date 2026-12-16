@@ -465,9 +465,9 @@
         }
 
         function downloadGradeTemplate() {
-            const header = 'student_id,Q001,Q002,Q003,Q004,Q005';
-            const sample = 'S001,A,B,C,D,A\nS002,A,A,C,D,B\nS003,B,B,C,A,A';
-            const blob = new Blob([header + '\n' + sample], { type: 'text/csv;charset=utf-8' });
+            const header = 'student_id,J001,J002,J003,J004,J005';
+            const sample = '1,错,对,对,对,错\n2,对,错,对,对,错\n3,错,错,对,对,对';
+            const blob = new Blob(['\ufeff' + header + '\n' + sample], { type: 'text/csv;charset=utf-8' });
             const a = document.createElement('a');
             a.href = URL.createObjectURL(blob);
             a.download = '答题卡模板.csv';

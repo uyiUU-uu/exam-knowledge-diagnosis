@@ -44,7 +44,7 @@ def resolve_raw_student_id(raw_sid, data_processor=None) -> Optional[str]:
     """
     把批改侧学号（S001 / 1）映射到认知诊断侧的「原始键」。
 
-    注意：DataProcessor 从 CSV 加载时用 str(row[student_id]) 作键（"1".."252"），
+    注意：DataProcessor 从 CSV 加载时用 str(row[student_id]) 作键（如 "1" 和 "120"），
     因此这里必须返回字符串形式；若直接传 int 会被当成新学生插入，
     导致学生总数超出模型嵌入维度、批量推理越界。
     找不到对应学生返回 None（调用方跳过并计数，避免产生幽灵学生）。

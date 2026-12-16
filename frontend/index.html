@@ -3,9 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>基于知识图谱的考后薄弱知识点定位系统</title>
+    <title>基于知识图谱的C语言考后薄弱知识点定位系统 V1.0</title>
     <script src="vendor/echarts.min.js"></script>
-    <link rel="stylesheet" href="css/scan.css?v=20261216-roster-1">
+    <link rel="stylesheet" href="css/scan.css?v=1.0-release">
     <style>
         :root {
             --primary: #1a237e;
@@ -815,7 +815,7 @@
         .rx-link { cursor: pointer; }
         .rx-link:hover { background: #bbdefb; }
     </style>
-    <link rel="stylesheet" href="css/ui-refresh.css?v=20261216-roster-1">
+    <link rel="stylesheet" href="css/ui-refresh.css?v=1.0-release">
 </head>
 <body>
     <a class="skip-link" href="#workspace-content">跳到主要内容</a>
@@ -823,10 +823,10 @@
     <div id="auth-modal" style="display:none;position:fixed;inset:0;z-index:10000;background:rgba(20,28,50,.42);align-items:center;justify-content:center;">
         <form id="auth-form" role="dialog" aria-modal="true" aria-labelledby="auth-title" style="width:min(360px,calc(100vw - 36px));background:#fff;border-radius:12px;padding:22px;box-shadow:0 18px 48px rgba(0,0,0,.25);" onsubmit="authSubmit(event)">
             <div style="display:flex;justify-content:space-between;align-items:center;"><b id="auth-title">登录</b><button type="button" onclick="authClose()" aria-label="关闭">×</button></div>
-            <div style="font-size:12px;color:#64748b;margin-top:4px;">基于知识图谱的考后薄弱知识点定位系统</div>
+            <div style="font-size:12px;color:#64748b;margin-top:4px;">基于知识图谱的C语言考后薄弱知识点定位系统 V1.0</div>
             <p class="auth-description">登录后，继续你的教学或学习任务。</p>
             <label style="display:block;margin-top:14px;">账号（学生请填写学号）<input id="auth-user-id" required autocomplete="username" style="display:block;width:100%;box-sizing:border-box;margin-top:5px;padding:9px;"></label>
-            <label style="display:block;margin-top:10px;">密码<input id="auth-password" type="password" required minlength="8" autocomplete="current-password" style="display:block;width:100%;box-sizing:border-box;margin-top:5px;padding:9px;" placeholder="至少 8 位"></label>
+            <label style="display:block;margin-top:10px;">密码<input id="auth-password" type="password" required minlength="8" maxlength="200" autocomplete="current-password" style="display:block;width:100%;box-sizing:border-box;margin-top:5px;padding:9px;" placeholder="至少 8 位"></label>
             <label id="auth-role-wrap" style="display:none;margin-top:10px;">身份<select id="auth-role" style="display:block;width:100%;margin-top:5px;padding:9px;"><option value="student">学生</option><option value="teacher">教师</option></select></label>
             <label id="auth-invite-wrap" style="display:none;margin-top:10px;">邀请码<input id="auth-invite-code" autocomplete="off" style="display:block;width:100%;box-sizing:border-box;margin-top:5px;padding:9px;"></label>
             <div id="auth-student-hint" style="display:none;margin-top:7px;font-size:12px;color:#667085;">学生账号须与教师导入成绩时使用的学号一致，才能只看到自己的诊断与练习记录。</div>
@@ -838,9 +838,9 @@
     <div class="header">
         <div class="brand-lockup">
             <span class="brand-mark" aria-hidden="true">C</span>
-            <div class="brand-copy"><h1>基于知识图谱的考后薄弱知识点定位系统</h1><div class="subtitle">从每一次作答，找到下一步成长</div></div>
+            <div class="brand-copy"><h1>基于知识图谱的C语言考后薄弱知识点定位系统 V1.0</h1><div class="subtitle">考后诊断与补弱练习</div></div>
         </div>
-        <p id="workspace-context" class="workspace-context">欢迎使用基于知识图谱的考后薄弱知识点定位系统</p>
+        <p id="workspace-context" class="workspace-context">欢迎使用基于知识图谱的C语言考后薄弱知识点定位系统 V1.0</p>
 <div class="nav-tabs" id="main-nav" role="tablist" aria-label="功能导航">
             <button type="button" class="nav-tab" id="tab-paper-check" role="tab" aria-selected="false" aria-controls="section-paper-check" data-role="both" onclick="switchTab('paper-check')">答卷纠错</button>
             <!-- 教师端 -->
@@ -984,8 +984,8 @@
                 .flow-resume select{min-width:260px;padding:8px 10px;border:1px solid #d7dced;border-radius:6px;background:#fff;}
             </style>
 <div class="card">
-                <div class="card-title">原卷纠错与一对一答疑</div>
-                <p style="font-size:13px;color:#666;margin:0 0 12px;">上传写完的试卷，核对题干要求和作答后检查对错，不要求分值或评分标准。框选原题，对照自己的答案进行文字讨论，也可以修改后重新检查。</p>
+                <div class="card-title">试卷扫描与考试处理</div>
+                <p style="font-size:13px;color:#666;margin:0 0 12px;">选择试卷并打印配套答题模板。上传涂卡扫描件后，逐题核对识别结果，再批改并查看诊断。已有电子答题卡可展开下方 CSV 导入区。</p>
                 <div class="flow-steps">
                     <div class="flow-step active"><span class="n">1</span> 扫描与识别确认</div>
                     <div class="flow-step"><span class="n">2</span> 自动批改</div>
@@ -1010,7 +1010,7 @@
                     <button onclick="downloadGradeTemplate()" style="background:transparent;color:#5c6bc0;border:1px solid #c5cae9;">下载示例模板</button>
                     <span id="flow-error" style="color:#e53935;font-size:13px;"></span>
                 </div>
-                <div class="detail-hint">模板列：首列「学号」，其余列为题号（Q001、Q002…）填作答。单个学生模式取首行，批量模式逐行批改。</div>
+                <div class="detail-hint">模板列：首列「学号」，其余列为题号（J001、J002…）填作答。单个学生模式取首行，批量模式逐行批改。</div>
             </details>
             <div class="card flow-resume">
                 <span style="font-size:13px;color:#666;">继续已有考试</span>
@@ -1172,7 +1172,7 @@
                 </div>
             </div>
             <div class="card">
-                <div class="card-title">薄弱前置薄弱候选溯源</div>
+                <div class="card-title">前置薄弱候选与关联链</div>
                 <div id="root-cause-list"><p style="color:#888;">请先选择学生并点击"薄弱溯源"。</p></div>
             </div>
             <div class="chart-box" style="margin-bottom:20px;">
@@ -1195,9 +1195,9 @@
                 </div>
                 <div class="upload-area" onclick="document.getElementById('file-input').click()" id="upload-area">
                     <p style="font-size: 48px;">+</p>
-                    <p>点击上传Excel文件 (.xlsx / .csv)</p>
+                    <p>上传 Excel 工作簿或 CSV 文件（.xlsx / .csv）</p>
                     <p>格式要求：学号 | 题号 | 知识点(逗号分隔) | 对错(1/0)</p>
-                    <input type="file" id="file-input" style="display:none" accept=".xlsx,.xls,.csv"
+                    <input type="file" id="file-input" style="display:none" accept=".xlsx,.csv"
                            onchange="uploadFile(this)">
                 </div>
                 <div id="upload-progress" style="margin-top: 20px; display:none;">
@@ -1312,7 +1312,7 @@
         <!-- ====== 智能组卷（教师端，T1 图谱联动） ====== -->
         <div id="section-autopaper" class="section" role="tabpanel" aria-labelledby="tab-autopaper">
             <div class="card">
-                <div class="card-title">智能组卷 · 诊断→练习 一键闭环</div>
+                <div class="card-title">按知识点组卷</div>
                 <div style="font-size:13px;color:#666;margin-bottom:12px;">
                     依据认知诊断掌握度，自动抽取学生薄弱知识点对应题目组成练习卷；可一键发布为作业。
                 </div>
@@ -1437,7 +1437,7 @@
             <div class="card">
                 <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;">
                     <span>批量导入全班答题卡（CSV）</span>
-                    <span style="font-size:12px;color:#888;font-weight:normal;">首列=学号，其余列=题号(Q001…)；逐题自动批改 → 班级汇总</span>
+                    <span style="font-size:12px;color:#888;font-weight:normal;">首列=学号，其余列=题号(J001…)；逐题自动批改 → 班级汇总</span>
                 </div>
                 <div class="practice-toolbar" style="flex-wrap:wrap;">
                     <input id="batch-file" type="file" accept=".csv" style="flex:1;min-width:220px;">
@@ -1477,22 +1477,22 @@
 
     </main>
 
-    <script src="js/app-core.js?v=20261216-roster-1"></script>
-    <script src="js/student-exam-context.js?v=20261216-roster-1"></script>
-    <script src="js/app-flow.js?v=20261216-roster-1"></script>
-    <script src="js/app-navigation.js?v=20261216-roster-1"></script>
-    <script src="js/app-grading.js?v=20261216-roster-1"></script>
-    <script src="js/app-session-diagnosis.js?v=20261216-roster-1"></script>
-    <script src="js/app-integration.js?v=20261216-roster-1"></script>
-    <script src="js/app-knowledge.js?v=20261216-roster-1"></script>
-    <script src="js/app-prescription.js?v=20261216-roster-1"></script>
-    <script src="js/app-learning.js?v=20261216-roster-1"></script>
-    <script src="js/app-assessment.js?v=20261216-roster-1"></script>
-    <script src="js/app-bootstrap.js?v=20261216-roster-1"></script>
+    <script src="js/app-core.js?v=1.0-release"></script>
+    <script src="js/student-exam-context.js?v=1.0-release"></script>
+    <script src="js/app-flow.js?v=1.0-release"></script>
+    <script src="js/app-navigation.js?v=1.0-release"></script>
+    <script src="js/app-grading.js?v=1.0-release"></script>
+    <script src="js/app-session-diagnosis.js?v=1.0-release"></script>
+    <script src="js/app-integration.js?v=1.0-release"></script>
+    <script src="js/app-knowledge.js?v=1.0-release"></script>
+    <script src="js/app-prescription.js?v=1.0-release"></script>
+    <script src="js/app-learning.js?v=1.0-release"></script>
+    <script src="js/app-assessment.js?v=1.0-release"></script>
+    <script src="js/app-bootstrap.js?v=1.0-release"></script>
 
-    <script src="js/scan.js?v=20261216-roster-1"></script>
-    <script src="js/ui-workspace.js?v=20261216-roster-1"></script>
-    <link rel="stylesheet" href="css/personal-paper.css?v=20261216-roster-1">
-    <script src="js/personal-paper.js?v=20261216-roster-1"></script>
+    <script src="js/scan.js?v=1.0-release"></script>
+    <script src="js/ui-workspace.js?v=1.0-release"></script>
+    <link rel="stylesheet" href="css/personal-paper.css?v=1.0-release">
+    <script src="js/personal-paper.js?v=1.0-release"></script>
 </body>
 </html>

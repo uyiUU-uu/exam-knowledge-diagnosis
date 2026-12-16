@@ -1,4 +1,4 @@
-"""显式创建本地管理员：导入时不执行、不启动接口。
+"""首次运行时生成本地登录密钥，交互式创建管理员。
 
 运行示例：python tools/create_admin.py --user-id admin
 """
@@ -8,7 +8,9 @@ import argparse
 from copy import deepcopy
 import getpass
 import json
+import os
 from pathlib import Path
+import secrets
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,6 +25,30 @@ def _validate(user_id, password):
         raise ValueError("账号不能包含首尾空白或控制字符")
     if not isinstance(password, str) or not 8 <= len(password) <= 200:
         raise ValueError("密码必须为 8~200 字符，与现有登录规则一致")
+
+
+def _ensure_login_config(path: Path) -> bool:
+    """无配置时生成随机密钥。已有文件和外部环境变量都由部署者管理。"""
+    secret = os.environ.get("AUTH_TOKEN_SECRET")
+    if secret is None:
+        try:
+            descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError:
+            from dotenv import dotenv_values
+            secret = dotenv_values(path, encoding="utf-8-sig").get("AUTH_TOKEN_SECRET")
+        else:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as config:
+                config.write("AUTH_REQUIRED=true\n")
+                config.write(f"AUTH_TOKEN_SECRET={secrets.token_urlsafe(48)}\n")
+                config.write("# 设置教师注册邀请码后重启服务，留空关闭教师注册。\n")
+                config.write("TEACHER_INVITE_CODE=\n")
+            return True
+    if not secret or secret.startswith("CHANGE_ME") or len(secret.strip()) < 32:
+        raise ValueError(
+            '请检查环境变量或 .env 中的 AUTH_TOKEN_SECRET，使用至少 32 位的随机密钥。'
+            '可运行 python -c "import secrets; print(secrets.token_urlsafe(48))" 生成。'
+        )
+    return False
 
 
 def _strict_load(store):
@@ -49,7 +75,7 @@ def _strict_load(store):
     return data
 
 
-def create_admin(user_id, password, *, store=None):
+def create_admin(user_id, password, *, store=None, config_path=None):
     """通过与认证接口相同的存储创建新账号。"""
     _validate(user_id, password)
     if store is None:
@@ -59,6 +85,8 @@ def create_admin(user_id, password, *, store=None):
     data = _strict_load(store)
     if user_id in data["users"]:
         raise ValueError("该账号已存在；不会覆盖已有角色或密码")
+    if config_path is not None and _ensure_login_config(config_path):
+        print("已生成本地 .env 和随机登录密钥，请勿公开此文件。")
     updated = deepcopy(data)
     updated["users"][user_id] = {"password_hash": hash_password(password), "role": "admin"}
     store._save(updated)
@@ -74,7 +102,7 @@ def main(argv=None):
         repeated = getpass.getpass("再次输入密码：")
         if password != repeated:
             raise ValueError("两次密码不一致，未创建账号")
-        create_admin(args.user_id, password)
+        create_admin(args.user_id, password, config_path=ROOT / ".env")
     except (ValueError, OSError, EOFError) as error:
         print("创建失败：" + str(error), file=sys.stderr)
         return 1

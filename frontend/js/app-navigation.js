@@ -22,7 +22,7 @@
 
         function errorHTML(msg) {
             return `<div style="display:flex;flex-direction:column;align-items:center;padding:40px;color:#c62828;">
-                <svg viewBox="0 0 24 24" width="44" height="44" fill="currentColor"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
+                <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 2v2"/></svg>
                 <p style="margin-top:12px;font-size:14px;">${esc(msg)}</p>
             </div>`;
         }

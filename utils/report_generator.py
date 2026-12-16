@@ -19,9 +19,9 @@ from typing import Dict, List, Optional
 
 import numpy as np
 
-from utils.analysis import build_root_cause_analysis, build_learning_path
-
-WEAK_THRESHOLD = 0.4
+from api import SOFTWARE_NAME, SOFTWARE_VERSION
+from utils.analysis import (MASTERED_THRESHOLD, WEAK_THRESHOLD, build_learning_path,
+                            build_root_cause_analysis, mastery_level, mastery_scores)
 
 
 # ==================== 数据组装 ====================
@@ -66,21 +66,20 @@ def build_student_report_data(kg, model, data_processor, device,
     """组装一份完整的诊断报告数据"""
     all_kp_ids = kg.get_all_kp_ids()
     mastery = model.get_student_mastery(student_id, all_kp_ids, device)
-    mastery_map = {int(all_kp_ids[i]): float(mastery[i])
-                   for i in range(len(all_kp_ids))}
+    mastery_map = mastery_scores(all_kp_ids, mastery)
 
     # 知识点明细
     details = []
     for kp_id in all_kp_ids:
         kp = kg.nodes[kp_id]
-        m = float(mastery_map[kp_id])
+        m = mastery_map[kp_id]
         details.append({
             "kp_id": kp_id,
             "kp_name": kp.name,
             "chapter": kp.chapter,
-            "mastery": round(m, 4),
+            "mastery": m,
             "difficulty": kp.difficulty,
-            "status": "掌握" if m > 0.6 else ("薄弱" if m < 0.4 else "一般"),
+            "status": mastery_level(m),
         })
     details.sort(key=lambda d: d["mastery"], reverse=True)
 
@@ -105,10 +104,10 @@ def build_student_report_data(kg, model, data_processor, device,
         "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "answer_stats": _answer_stats(data_processor, student_id),
         "total_kp": len(all_kp_ids),
-        "strong_count": sum(1 for d in details if d["mastery"] > 0.6),
-        "medium_count": sum(1 for d in details if 0.4 <= d["mastery"] <= 0.6),
+        "strong_count": sum(1 for d in details if d["status"] == "掌握"),
+        "medium_count": sum(1 for d in details if d["status"] == "一般"),
         "weak_count": len(weak_kps),
-        "average_mastery": round(float(np.mean(mastery)), 4),
+        "average_mastery": round(float(np.mean(list(mastery_map.values()))), 4),
         "chapters": chapters,
         "weak_kps": weak_kps,
         "strongest_kps": details[:5],
@@ -125,9 +124,9 @@ def _pct(v: float) -> str:
 
 
 def _mastery_color(m: float) -> str:
-    if m >= 0.6:
+    if m > MASTERED_THRESHOLD:
         return "#2e7d32"
-    if m >= 0.4:
+    if m >= WEAK_THRESHOLD:
         return "#f9a825"
     return "#d32f2f"
 
@@ -201,7 +200,7 @@ def render_report_html(data: Dict) -> str:
                 arrow = "".join(
                     f'<span class="chain-node">{n}</span>'
                     f'<span class="chain-arrow">→</span>'
-                    for n in names)
+                    for n in names[:-1])
                 chains += (f'<div class="chain-row">{arrow}'
                            f'<span class="chain-leaf">{w["kp_name"]}'
                            f'（掌握度 {_pct(w["mastery"])}）</span></div>')
@@ -211,11 +210,11 @@ def render_report_html(data: Dict) -> str:
                 f'<div><b>{r["kp_name"]}</b>'
                 f'<div class="root-meta">{r["chapter"]} · 掌握度 '
                 f'<b style="color:#d32f2f;">{_pct(r["mastery"])}</b> · '
-                f'影响 {r["impact"]} 个薄弱点</div></div></div>'
+                f'关联 {r["impact"]} 个薄弱点</div></div></div>'
                 f'<div class="chain-box">{chains}</div></div>')
         root_html = (f'<h3>三、前置薄弱候选分析（{rc["root_count"]} 个候选）</h3>'
                      f'<p class="tip">共 {rc["total_weak"]} 个薄弱知识点，'
-                     '候选依据前置关系与当前估计提出；需结合实际作答和新题复测验证。</p>'
+                     '候选依据前置关系与当前估计提出，需结合实际作答和新题复测验证。</p>'
                      + root_cards)
     else:
         root_html = ('<h3>三、前置薄弱候选分析</h3>'
@@ -254,7 +253,7 @@ def render_report_html(data: Dict) -> str:
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<title>基于知识图谱的考后薄弱知识点定位系统 · 诊断报告</title>
+<title>{SOFTWARE_NAME} {SOFTWARE_VERSION} · 诊断报告</title>
 <style>
     * {{ margin:0; padding:0; box-sizing:border-box; }}
     body {{ font-family:'Microsoft YaHei',sans-serif; background:#f0f2f5; color:#333; padding:24px; }}
@@ -306,7 +305,7 @@ def render_report_html(data: Dict) -> str:
 <body>
 <div class="page">
     <div class="header">
-        <h1>基于知识图谱的考后薄弱知识点定位系统</h1>
+        <h1>{SOFTWARE_NAME} {SOFTWARE_VERSION}</h1>
         <div class="sub">学生编号：{data["student_id"]}　·　生成时间：{data["generated_at"]}　·　基于知识图谱与认知诊断模型</div>
     </div>
     <div class="body">
@@ -325,8 +324,8 @@ def render_report_html(data: Dict) -> str:
         {rec_html}
     </div>
     <div class="footer">
-        本报告由「基于知识图谱的C语言考后薄弱知识点定位系统」自动生成。
-        掌握度由认知诊断模型计算，前置薄弱候选分析基于知识图谱前置依赖链分析。
+        本报告由「{SOFTWARE_NAME} {SOFTWARE_VERSION}」自动生成。
+        模型估计的掌握度低于 {WEAK_THRESHOLD:.0%} 为薄弱，高于 {MASTERED_THRESHOLD:.0%} 为掌握，其他为一般。
     </div>
 </div>
 </body>
@@ -368,9 +367,10 @@ def generate_student_report(kg, model, data_processor, device,
         data['student_id'] = display_student_id
     document = render_report_html(data)
     if metadata:
-        note = '版本：%s；训练时间：%s；数据来源：%s；模型待更新：%s' % (
-            metadata.get('version'), metadata.get('trained_at'), metadata.get('source_type'), metadata.get('stale'))
-        document = document.replace('<div class="body">', '<div class="body"><p>' + html.escape(note) + '</p>', 1)
+        status = '待更新' if metadata.get('stale') or metadata.get('update_pending') else '已更新'
+        note = (f"诊断版本 {metadata.get('version') or '未知'} · 训练时间 {metadata.get('trained_at') or '未记录'}"
+                f" · 数据来源 {metadata.get('source_type') or '未记录'} · 模型{status}")
+        document = document.replace('<div class="body">', '<div class="body"><p class="tip">' + html.escape(note) + '</p>', 1)
     path, filename = save_report(document, out_dir)
     return {
         "student_id": display_student_id if display_student_id is not None else student_id,

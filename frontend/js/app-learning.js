@@ -37,7 +37,7 @@
                 document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
                 document.getElementById('section-overview').classList.add('active');
                 const card = document.getElementById('onboarding-card');
-                if (card) card.innerHTML = '<b>欢迎使用基于知识图谱的考后薄弱知识点定位系统</b><div style="margin-top:7px;color:#475569;">请先登录。教师可注册并创建班级，再将邀请码发给学生；学生使用学号和邀请码注册，审核通过后即可查看自己的诊断与练习任务。</div><button class="btn-primary" style="margin-top:12px;width:auto;padding:7px 14px;" onclick="authOpen(\'login\')">登录</button><button style="margin:12px 0 0 8px;" onclick="authOpen(\'register\')">注册</button>';
+                if (card) card.innerHTML = '<b>欢迎使用基于知识图谱的C语言考后薄弱知识点定位系统 V1.0</b><div style="margin-top:7px;color:#475569;">请先登录。教师可注册并创建班级，再将邀请码发给学生；学生使用学号和邀请码注册，审核通过后即可查看自己的诊断与练习任务。</div><button class="btn-primary" style="margin-top:12px;width:auto;padding:7px 14px;" onclick="authOpen(\'login\')">登录</button><button style="margin:12px 0 0 8px;" onclick="authOpen(\'register\')">注册</button>';
                 return;
             }
             const primary = role === 'student'
@@ -110,7 +110,7 @@
             }
             const optionText = s => `${esc(s.student_name)}${s.registered ? '' : '（未注册）'}${s.approval_status === 'pending' ? '（待审核）' : ''}`;
             sel.innerHTML = list.length > 0
-                ? list.map(s => `<option value="${s.student_id}">${optionText(s)}</option>`).join('')
+                ? list.map(s => `<option value="${esc(s.student_id)}">${optionText(s)}</option>`).join('')
                 : '<option value="">请先导入数据</option>';
             // 学生端只能默认定位到与账号一致的学号，避免进入练习后误写入他人记录。
             const loggedStudent = localStorage.getItem('c_edu_role') === 'student'

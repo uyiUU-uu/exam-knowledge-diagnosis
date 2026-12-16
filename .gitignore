@@ -36,3 +36,9 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .pytest-session-run/
+
+# 本地登记材料与自行导入的试卷
+/软著*/
+/output/pdf/
+/data/exam_papers/*.json
+!/data/exam_papers/c_foundations_v1.json

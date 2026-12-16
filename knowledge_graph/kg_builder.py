@@ -9,6 +9,7 @@ C语言知识图谱构建模块
 """
 
 import json
+from collections import deque
 import numpy as np
 from typing import Dict, List, Tuple, Optional
 from dataclasses import dataclass, field
@@ -215,24 +216,29 @@ class KnowledgeGraph:
         n = self.max_id
         self.adjacency_matrix = np.zeros((n + 1, n + 1), dtype=np.float32)
 
-        for kp_id, kp in self.nodes.items():
-            # 前置关系：前置知识点 -> 当前知识点，权重为1
-            for prereq_id in kp.prerequisites:
-                self.adjacency_matrix[prereq_id][kp_id] = 1.0
-            # 自身关系
-            self.adjacency_matrix[kp_id][kp_id] = 1.0
+        # 直接关系权重为 1，每多走一条边衰减一半。广度优先首次到达即为
+        # 最短路径（最大权重），动态加边后也不依赖知识点编号的先后顺序。
+        children = self._children()
+        for source in self.nodes:
+            row = self.adjacency_matrix[source]
+            row[source] = 1.0
+            visited = {source}
+            queue = deque([(source, 1.0)])
+            while queue:
+                current, weight = queue.popleft()
+                for target in children[current]:
+                    if target not in visited:
+                        visited.add(target)
+                        row[target] = weight
+                        queue.append((target, weight * .5))
 
-        # 构建传播关系（间接前置关系，权重衰减）
-        # 如果A是B的前置，B是C的前置，则A间接关联C
-        propagation = self.adjacency_matrix.copy()
-        for i in range(1, n + 1):
-            for j in range(1, n + 1):
-                for k in range(1, n + 1):
-                    if propagation[i][k] > 0 and propagation[k][j] > 0:
-                        # 间接关系权重为直接关系的一半
-                        propagation[i][j] = max(propagation[i][j],
-                                                 propagation[i][k] * propagation[k][j] * 0.5)
-        self.adjacency_matrix = propagation
+    def _children(self) -> Dict[int, List[int]]:
+        """按编号稳定列出各知识点的直接后继。"""
+        children = {nid: [] for nid in self.nodes}
+        for nid in sorted(self.nodes):
+            for pre in self.nodes[nid].prerequisites:
+                children[pre].append(nid)
+        return children
 
     def get_related_knowledge_points(self, kp_id: int, top_k: int = 5) -> List[Tuple[int, float]]:
         """获取与某个知识点关联度最高的top_k个知识点"""
@@ -263,11 +269,7 @@ class KnowledgeGraph:
         """获取后继集合：沿前置关系正向可达的全部子孙知识点（含多跳，不含自身）"""
         if kp_id not in self.nodes:
             return []
-        # 正向邻接表：前置 -> 后继
-        children = {}
-        for nid, kp in self.nodes.items():
-            for p in kp.prerequisites:
-                children.setdefault(p, []).append(nid)
+        children = self._children()
         visited = set()
         queue = list(children.get(kp_id, []))
         while queue:
@@ -290,67 +292,67 @@ class KnowledgeGraph:
                     edges.append((p, nid))
         return edges
 
-    def topological_sort(self, kp_ids: List[int]) -> Optional[List[int]]:
+    def topological_sort(self, kp_ids: List[int],
+                         edges: Optional[List[Tuple[int, int]]] = None) -> Optional[List[int]]:
         """
         Kahn 拓扑排序：保证任一前置先于其后继。
         若存在环返回 None（调用方需优雅降级）。
         """
-        kp_set = set(kp_ids)
-        in_degree = {nid: 0 for nid in kp_set}
-        children = {nid: [] for nid in kp_set}
-        for nid in kp_set:
-            if nid not in self.nodes:
-                continue
-            for p in self.nodes[nid].prerequisites:
-                if p in kp_set:
-                    in_degree[nid] += 1
-                    children.setdefault(p, []).append(nid)
+        in_degree = dict.fromkeys(kp_ids, 0)
+        children = {nid: [] for nid in in_degree}
+        if edges is None:
+            edges = self.build_induced_subgraph(list(in_degree))
+        for source, target in edges:
+            in_degree[target] += 1
+            children[source].append(target)
 
-        queue = [nid for nid, d in in_degree.items() if d == 0]
+        queue = deque(nid for nid, d in in_degree.items() if d == 0)
         order = []
         while queue:
-            cur = queue.pop(0)
+            cur = queue.popleft()
             order.append(cur)
             for nxt in children[cur]:
                 in_degree[nxt] -= 1
                 if in_degree[nxt] == 0:
                     queue.append(nxt)
-        if len(order) != len(kp_set):
+        if len(order) != len(in_degree):
             return None  # 存在环
         return order
 
-    def analyze_weak_roots(self, mastery_map: Dict[int, float],
-                           weak_ids: List[int], threshold: float = 0.4,
-                           mastered_threshold: float = 0.6, max_depth: int = 6) -> Dict:
-        """对先修候选排序，但不声称构成因果归因；证据不足时停止遍历。"""
-        from collections import deque
-        W = {k for k in weak_ids if k in self.nodes and k in mastery_map
-             and np.isfinite(mastery_map[k]) and mastery_map[k] < threshold}
-        children = {k: [] for k in self.nodes}
-        for node in self.nodes.values():
-            for pre in node.prerequisites:
-                if pre in children:
-                    children[pre].append(node.id)
+    def weak_paths(self, mastery_map: Dict[int, float], weak_ids: List[int],
+                   mastered_threshold: float = 0.6, max_depth: int = 6) -> Dict[Tuple[int, int], List[int]]:
+        """按同一证据与深度规则，为薄弱溯源和分阶段复习提取最短前置链。"""
+        weak = set(weak_ids)
+        children = self._children()
         paths = {}
-        for root in sorted(W):
+        for root in sorted(weak):
             queue = deque([(root, [root])])
             visited = {root}
             while queue:
                 current, path = queue.popleft()
                 if len(path) - 1 >= max_depth:
                     continue
-                for nxt in sorted(children[current]):
+                for nxt in children[current]:
                     if nxt in visited or nxt not in mastery_map:
                         continue
                     score = mastery_map[nxt]
-                    if not np.isfinite(score) or score >= mastered_threshold:
+                    if not np.isfinite(score) or score > mastered_threshold:
                         continue
                     visited.add(nxt)
                     chain = path + [nxt]
-                    if nxt in W:
+                    if nxt in weak:
                         paths[(root, nxt)] = chain
                     queue.append((nxt, chain))
-        roots = [k for k in sorted(W) if not any((other, k) in paths for other in W if other != k)]
+        return paths
+
+    def analyze_weak_roots(self, mastery_map: Dict[int, float],
+                           weak_ids: List[int], threshold: float = 0.4,
+                           mastered_threshold: float = 0.6, max_depth: int = 6) -> Dict:
+        """对先修候选排序，但不声称构成因果归因；证据不足时停止遍历。"""
+        W = {k for k in weak_ids if k in self.nodes and k in mastery_map
+             and np.isfinite(mastery_map[k]) and mastery_map[k] < threshold}
+        paths = self.weak_paths(mastery_map, sorted(W), mastered_threshold, max_depth)
+        roots = sorted(W - {target for _, target in paths})
         details = []
         for root in roots:
             impacted = [{'kp_id': w, 'mastery': round(float(mastery_map[w]), 4),

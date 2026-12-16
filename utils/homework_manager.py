@@ -236,7 +236,7 @@ if __name__ == "__main__":
     print(f"[自检] 学生视角：待办 {len(p['pending'])}，已完成 {len(p['done'])}")
     assert len(p["done"]) == 1
 
-    lst = hw_manager.list_all(total_students=252)
+    lst = hw_manager.list_all(total_students=120)
     print(f"[自检] 教师视角：{lst[0]['title']} 已交 {lst[0]['submitted']} 人")
 
     # 清理自检数据

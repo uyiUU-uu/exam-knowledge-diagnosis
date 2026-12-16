@@ -1,8 +1,9 @@
-# 核心依赖（已验证兼容区间：下限>=最低可用，上限<当前已测次 minor）
+# 运行依赖。扫描与答卷纠错接口使用 Pydantic 2 的 field_validator 和 model_dump。
 torch>=2.0.0,<3.0.0
 numpy>=1.24.0,<3.0.0
 pandas>=2.0.0,<3.1.0
 fastapi>=0.100.0,<0.142.0
+pydantic>=2.0.0,<3.0.0
 python-dotenv>=1.0.0,<2.0.0
 uvicorn>=0.22.0,<0.53.0
 python-multipart>=0.0.6,<0.1.0

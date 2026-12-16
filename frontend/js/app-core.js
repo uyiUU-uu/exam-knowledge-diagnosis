@@ -1,12 +1,6 @@
-/* Extracted classic script; see FRONTEND_FLOW_GUIDE.md for load order. */
-        // API 地址：默认与后端同一配置源（8001），支持 ?api=http://ip:8001 覆盖（现场换机演示用）
-        // 优先级：URL 参数 > 同源推导（经静态服务打开时替换端口）> file:// 双击打开时的默认值
+        // 登录和带令牌的请求只发往本应用所在的服务。
         const urlParams = new URLSearchParams(window.location.search);
-        const DEFAULT_API_PORT = '8001';
-        const API_BASE = urlParams.get('api')
-            || (location.protocol === 'file:'
-                ? `http://127.0.0.1:${DEFAULT_API_PORT}`
-                : location.origin.replace(/:\d+$/, `:${DEFAULT_API_PORT}`));
+        const API_BASE = location.protocol === 'file:' ? 'http://127.0.0.1:8001' : location.origin;
         const _nativeFetch = window.fetch.bind(window);
         window.fetch = (input, init = {}) => {
             const token = localStorage.getItem('c_edu_token');
@@ -38,8 +32,8 @@
             window.PersonalPaperUI?.reset();
         }
         function refreshAuthBar() { window.WorkspaceUI?.refresh(); applyRole(); }
-        function authOpen(mode='login') { if(document.getElementById('auth-modal').style.display!=='flex')authPreviousFocus=document.activeElement; authMode=mode; const isReg=mode==='register'; document.getElementById('auth-title').textContent=isReg?'注册账号':'登录'; document.getElementById('auth-submit').textContent=isReg?'注册并登录':'登录'; document.getElementById('auth-switch').textContent=isReg?'已有账号？去登录':'没有账号？注册'; document.getElementById('auth-role-wrap').style.display=isReg?'block':'none'; document.getElementById('auth-message').textContent=''; document.getElementById('auth-form').reset(); authRoleChange(); document.getElementById('auth-modal').style.display='flex'; document.getElementById('auth-user-id').focus(); }
-        function authRoleChange() { const isStudent = authMode === 'register' && document.getElementById('auth-role').value === 'student'; document.getElementById('auth-invite-wrap').style.display = authMode === 'register' ? 'block' : 'none'; document.getElementById('auth-student-hint').style.display = isStudent ? 'block' : 'none'; document.getElementById('auth-invite-code').placeholder = isStudent ? '请输入教师提供的班级邀请码' : '如系统要求教师邀请码，请输入'; }
+        function authOpen(mode='login') { if(document.getElementById('auth-modal').style.display!=='flex')authPreviousFocus=document.activeElement; authMode=mode; const isReg=mode==='register'; document.getElementById('auth-title').textContent=isReg?'注册账号':'登录'; document.getElementById('auth-submit').textContent=isReg?'注册':'登录'; document.getElementById('auth-switch').textContent=isReg?'已有账号？去登录':'没有账号？注册'; document.getElementById('auth-role-wrap').style.display=isReg?'block':'none'; document.getElementById('auth-message').textContent=''; document.getElementById('auth-form').reset(); authRoleChange(); document.getElementById('auth-modal').style.display='flex'; document.getElementById('auth-user-id').focus(); }
+        function authRoleChange() { const isStudent = authMode === 'register' && document.getElementById('auth-role').value === 'student'; document.getElementById('auth-submit').textContent = isStudent ? '提交入班申请' : authMode === 'register' ? '注册并登录' : '登录'; document.getElementById('auth-invite-wrap').style.display = authMode === 'register' ? 'block' : 'none'; document.getElementById('auth-student-hint').style.display = isStudent ? 'block' : 'none'; document.getElementById('auth-invite-code').placeholder = isStudent ? '请输入教师提供的班级邀请码' : '请输入管理员设置的教师邀请码'; }
         function authClose() { document.getElementById('auth-modal').style.display='none'; if(authPreviousFocus?.getClientRects().length)authPreviousFocus.focus();else document.getElementById('workspace-content')?.focus();authPreviousFocus=null; }
         function authToggleMode() { authOpen(authMode==='login'?'register':'login'); }
         async function authSubmit(event) {
@@ -51,7 +45,10 @@
             const message = document.getElementById('auth-message'), button = document.getElementById('auth-submit');
             const mode = authMode;
             if (!user_id || password.length < 8) { message.textContent = '账号不能为空，密码至少 8 位。'; return; }
-            if (mode === 'register' && role === 'student' && !invite_code) { message.textContent = '学生注册需要输入教师提供的班级邀请码。'; return; }
+            if (mode === 'register' && !invite_code) {
+                message.textContent = role === 'student' ? '请输入教师提供的班级邀请码。' : '请输入教师邀请码。';
+                return;
+            }
             let request = ++authRequest, owner = currentAuthContext();
             const current = () => request === authRequest && owner === currentAuthContext();
             button.disabled = true; message.textContent = '';
@@ -61,6 +58,14 @@
                     const reg = await _nativeFetch(`${API_BASE}/api/auth/register`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({user_id,password,role,invite_code})});
                     if (!current()) return;
                     if (!reg.ok) { const x = await reg.json().catch(() => ({})); throw new Error(x.detail || '注册失败'); }
+                    const result = await reg.json();
+                    if (!current()) return;
+                    if (result.approval_status === 'pending') {
+                        authOpen('login');
+                        document.getElementById('auth-user-id').value = user_id;
+                        message.textContent = '入班申请已提交，教师审核通过后即可登录。';
+                        return;
+                    }
                     justRegistered = true;
                 }
                 if (!current()) return;
@@ -73,7 +78,7 @@
                 localStorage.setItem('c_edu_token',d.access_token); localStorage.setItem('c_edu_role',d.role); localStorage.setItem('c_edu_user_id',user_id);
                 request = authRequest; owner = currentAuthContext();
                 refreshAuthBar(); authClose();
-                if (d.role === 'teacher') { loadClassrooms(); gotoTab('overview'); }
+                if (d.role === 'teacher' || d.role === 'admin') { loadClassrooms(); gotoTab('overview'); }
                 else if (d.approval_status === 'approved') { await StudentExamFlow.ensure(); if (current()) gotoTab('my-diagnosis'); }
                 else { alert('已提交入班申请，等待教师审核后即可查看诊断和开始练习。'); }
                 if (current() && urlParams.get('view') === 'paper-check') gotoTab('paper-check');
@@ -81,10 +86,16 @@
             finally { if (current()) button.disabled = false; }
         }
         async function authLogin() { authOpen('login'); }
-        function authLogout(){resetAccountState();localStorage.removeItem('c_edu_token');localStorage.removeItem('c_edu_role');localStorage.removeItem('c_edu_user_id');window.StudentExamFlow?.render();refreshAuthBar();}
+        function authLogout(){resetAccountState();localStorage.removeItem('c_edu_token');localStorage.removeItem('c_edu_role');localStorage.removeItem('c_edu_user_id');window.StudentExamFlow?.render();refreshAuthBar();
+            // 卸载账号专属的图表、名单、上传草稿与在途回调。
+            location.reload();
+        }
+        window.addEventListener('storage', event => {
+            if (event.key === 'c_edu_token' || event.key === null) location.reload();
+        });
         async function loadClassrooms() {
             const box=document.getElementById('class-management-list');
-            if (!box || localStorage.getItem('c_edu_role') !== 'teacher') return;
+            if (!box || !['teacher', 'admin'].includes(localStorage.getItem('c_edu_role'))) return;
             try {
                 const [classRes, statsRes] = await Promise.all([
                     fetch(`${API_BASE}/api/auth/classes`),
@@ -115,13 +126,7 @@
 
         // 内联 SVG 图标（零网络依赖）
         const ICONS = {
-            overview: '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>',
-            student: '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>',
-            class: '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M3 5v14h18V5H3zm16 12H5V7h14v10zM7 9h4v4H7V9zm6 0h4v2h-4V9zm0 4h4v2h-4v-2z"/></svg>',
-            recommend: '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M12 2l2.4 4.86 5.35.78-3.87 3.78.91 5.32L12 14.27 7.2 16.74l.91-5.32L4.24 7.64l5.35-.78L12 2z"/></svg>',
-            trace: '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm-1 17.93A8 8 0 014 12a7.9 7.9 0 01.54-2.84L12 16.6v3.33zm2 0v-5.1l-6.9-6.9A8 8 0 0113 19.93zM19.6 8.6L12 16.2V4.06A8 8 0 0119.6 8.6z"/></svg>',
-            upload: '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0012 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 000 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z"/></svg>',
-            empty: '<svg viewBox="0 0 24 24" width="48" height="48" fill="#c5cae9"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zM7 9h10V7H7v2zm0 4h10v-2H7v2zm0 4h7v-2H7v2z"/></svg>',
+            empty: '<svg viewBox="0 0 48 48" width="48" height="48" fill="none" stroke="#9eacd2" stroke-width="2.5"><rect x="7" y="9" width="34" height="30" rx="6"/><path d="M8 27h9l3 4h8l3-4h9M17 17h14M17 22h8"/></svg>',
             loading: '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#5c6bc0" stroke-width="2.5" stroke-linecap="round"><path d="M12 3a9 9 0 109 9" opacity="0.3"/><path d="M12 3a9 9 0 019 9"><animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.9s" repeatCount="indefinite"/></path></svg>'
         };
 
