@@ -1,4 +1,4 @@
-/* Extracted classic script; see FRONTEND_FLOW_GUIDE.md for load order. */
+/* Script loading order is defined in frontend/index.html. */
         // 图表容器复用：先销毁旧实例再 init，避免重复进入同一 Tab 导致内存泄漏与 ECharts 警告
         function chartOf(id) {
             const el = document.getElementById(id);

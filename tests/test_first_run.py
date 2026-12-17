@@ -81,6 +81,20 @@ def test_admin_access_requires_login_by_default(monkeypatch, value):
     assert require_admin(request)["role"] == "demo"
 
 
+def test_software_name_across_entry_points():
+    assert SOFTWARE_NAME == "基于知识图谱的考后薄弱知识点定位系统"
+    label = f"{SOFTWARE_NAME} {SOFTWARE_VERSION}"
+    page = (start.BASE_DIR / "frontend/index.html").read_text(encoding="utf-8")
+    assert f"<title>{label}</title>" in page
+    assert f"<h1>{label}</h1>" in page
+    assert f"title {label}" in (start.BASE_DIR / "start.bat").read_text(encoding="utf-8")
+    assert label in (start.BASE_DIR / "frontend/js/app-learning.js").read_text(encoding="utf-8")
+    for doc in ("README.md", "docs/软件说明书.md", "THIRD_PARTY_NOTICES.md"):
+        text = (start.BASE_DIR / doc).read_text(encoding="utf-8")
+        assert SOFTWARE_NAME in text and SOFTWARE_VERSION in text
+    assert "演示课程 · C 语言程序设计" in (start.BASE_DIR / "frontend/js/ui-workspace.js").read_text(encoding="utf-8")
+
+
 def test_launcher_reuses_matching_version_only(monkeypatch):
     from api.server import app, root
     assert (app.title, app.version) == (SOFTWARE_NAME, SOFTWARE_VERSION)

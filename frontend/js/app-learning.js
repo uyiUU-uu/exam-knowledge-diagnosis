@@ -1,4 +1,4 @@
-/* Extracted classic script; see FRONTEND_FLOW_GUIDE.md for load order. */
+/* Script loading order is defined in frontend/index.html. */
         // ====== 双端：角色切换 ======
         // localStorage 在 file:// 直开（不透明源）或浏览器隐私模式下会抛 SecurityError。
         // 原实现直接裸调，一旦抛错会中断整条初始化链（下拉框不填充、首屏不加载）。
@@ -37,7 +37,7 @@
                 document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
                 document.getElementById('section-overview').classList.add('active');
                 const card = document.getElementById('onboarding-card');
-                if (card) card.innerHTML = '<b>欢迎使用基于知识图谱的C语言考后薄弱知识点定位系统 V1.0</b><div style="margin-top:7px;color:#475569;">请先登录。教师可注册并创建班级，再将邀请码发给学生；学生使用学号和邀请码注册，审核通过后即可查看自己的诊断与练习任务。</div><button class="btn-primary" style="margin-top:12px;width:auto;padding:7px 14px;" onclick="authOpen(\'login\')">登录</button><button style="margin:12px 0 0 8px;" onclick="authOpen(\'register\')">注册</button>';
+                if (card) card.innerHTML = '<b>欢迎使用基于知识图谱的考后薄弱知识点定位系统 V1.0</b><div style="margin-top:7px;color:#475569;">请先登录。教师可注册并创建班级，再将邀请码发给学生；学生使用学号和邀请码注册，审核通过后即可查看自己的诊断与练习任务。</div><button class="btn-primary" style="margin-top:12px;width:auto;padding:7px 14px;" onclick="authOpen(\'login\')">登录</button><button style="margin:12px 0 0 8px;" onclick="authOpen(\'register\')">注册</button>';
                 return;
             }
             const primary = role === 'student'
@@ -68,7 +68,7 @@
             const card = document.getElementById('onboarding-card');
             if (card) card.innerHTML = role === 'student'
                 ? '<b>今日学习主线</b><div style="margin-top:6px;color:#475569;">选择考试后，依次查看“我的诊断”、完成“学习任务”和练习，再到“学习进步”生成复测快照。做错的题会自动进入“错题本”。</div>'
-                : '<b>教师首次使用主线</b><div style="margin-top:6px;color:#475569;">① 考试处理：创建考试并批改　② 班级分析：定位共性薄弱点　③ 学生干预：下发针对性任务。</div>';
+                : '<b>教师操作步骤</b><div style="margin-top:6px;color:#475569;">① 在“考试处理”批改答卷　② 在“班级分析”查看共性薄弱点　③ 在“学生干预”布置练习</div>';
             // 当前激活 tab 若被角色隐藏，切到该角色第一个可见 tab；否则保持不动但同步焦点态
             let active = document.querySelector('.nav-tab[aria-selected="true"]');
             if (!active || active.style.display === 'none') {

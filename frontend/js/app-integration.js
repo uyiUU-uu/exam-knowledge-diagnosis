@@ -1,4 +1,4 @@
-/* Extracted classic script; see FRONTEND_FLOW_GUIDE.md for load order. */
+/* Script loading order is defined in frontend/index.html. */
         // ====== 教务对接导出 ======
         async function loadIntegrationStatus() {
             const el = document.getElementById('integration-status');

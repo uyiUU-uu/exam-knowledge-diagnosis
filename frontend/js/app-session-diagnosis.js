@@ -1,4 +1,4 @@
-/* Extracted classic script; see FRONTEND_FLOW_GUIDE.md for load order. */
+/* Script loading order is defined in frontend/index.html. */
 // ==================== 新增：教师/学生新页面加载器 ====================
 
 // 教师端：班级分析

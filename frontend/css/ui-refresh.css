@@ -75,7 +75,6 @@ body {
 .brand-copy { min-width: 0; }
 .header .brand-copy h1 { font-size: 19px; font-weight: 700; line-height: 1.4; letter-spacing: .15px; }
 .header .subtitle { margin-top: 1px; color: var(--text-secondary); font-size: 12px; opacity: 1; }
-.workspace-context { position: absolute; right: 330px; top: 27px; color: var(--text-secondary); font-size: 12px; line-height: 22px; }
 .header .nav-tabs {
     position: fixed;
     top: var(--ui-header);
@@ -406,7 +405,6 @@ body[data-workspace-role="visitor"] #onboarding-card { max-width: 780px; margin:
     html { scroll-padding-top: 144px; }
     .header { flex-direction: column; align-items: stretch; gap: 14px; padding: 14px 24px 0; }
     .brand-lockup { min-height: 48px; }
-    .workspace-context { display: none; }
     .header .nav-tabs {
         position: static;
         width: calc(100% + 16px);

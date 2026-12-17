@@ -1,4 +1,4 @@
-/* Extracted classic script; see FRONTEND_FLOW_GUIDE.md for load order. */
+/* Script loading order is defined in frontend/index.html. */
         // ==========================================================================
         // 处方笺 v2 · 共享渲染层（「学习处方」与「本次考试处方」共用同一套视觉语言）
         // --------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-/* Extracted classic script; see FRONTEND_FLOW_GUIDE.md for load order. */
+/* Script loading order is defined in frontend/index.html. */
         // ==================== 答卷批改（流程化入口） ====================
         let activeFlowSessionId = null;
         let activeFlowSessionStudents = [];

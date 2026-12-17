@@ -1,4 +1,4 @@
-/* Extracted classic script; see FRONTEND_FLOW_GUIDE.md for load order. */
+/* Script loading order is defined in frontend/index.html. */
         // ====== 教师端：作业布置 ======
         // ====== 智能组卷（T1 图谱联动） ======
         async function loadAutoPaper() {

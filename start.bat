@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0"
 chcp 65001 >nul
 set "PYTHONUTF8=1"
-title 基于知识图谱的C语言考后薄弱知识点定位系统 V1.0
+title 基于知识图谱的考后薄弱知识点定位系统 V1.0
 
 REM Both entry points use the same safe launcher. Override Python if needed.
 if defined C_EDU_PYTHON goto custom_python

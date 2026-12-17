@@ -1,7 +1,7 @@
 # 第三方组件与许可声明
 
-本软件（基于知识图谱的C语言考后薄弱知识点定位系统 V1.0）在开发与运行中使用了以下第三方组件。
-各组件的著作权与许可归其原作者所有，本软件按其许可条款使用。
+《基于知识图谱的考后薄弱知识点定位系统》V1.0 在开发与运行中使用了以下第三方组件。
+各组件的著作权归相应权利人所有，使用与再分发时请核对所用版本的许可文件。
 
 ## 一、运行时依赖（Python）
 
@@ -26,7 +26,10 @@
 
 | 组件 | 许可 | 用途 |
 | --- | --- | --- |
-| pytest | MIT | 单元测试与集成测试 |
+| pytest | MIT | Python 单元测试与集成测试 |
+| HTTPX | BSD-3-Clause | 测试客户端请求 |
+| Requests | Apache-2.0 | 扫描测试中拦截外部请求 |
+| Node.js | MIT 及随附组件各自的许可 | 执行前端 JavaScript 测试 |
 
 ## 三、前端组件
 
@@ -35,8 +38,7 @@
 | Apache ECharts | 5.4.3（`frontend/vendor/echarts.min.js`） | Apache-2.0 | 掌握度雷达图、热力图、分布图表 |
 
 仓库内的构建文件与 npm 的 echarts@5.4.3 发布包 dist/echarts.min.js 逐字节一致。
-ECharts 许可全文见 `frontend/vendor/LICENSE`（含子组件说明），d3.js 的许可见 `frontend/vendor/licenses/LICENSE-d3`。署名声明见
-`frontend/vendor/NOTICE`；引用方式为未修改的原样文件，文件头部 ASF 声明保留。
+ECharts 许可全文见 `frontend/vendor/LICENSE`（含子组件说明），d3.js 的许可见 `frontend/vendor/licenses/LICENSE-d3`。署名声明见 `frontend/vendor/NOTICE`。浏览器构建文件保留了文件头部的 ASF 声明。
 
 ## 四、字体与图形资源
 

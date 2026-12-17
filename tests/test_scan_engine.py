@@ -32,7 +32,7 @@ def rendered(questions):
     pytest.importorskip("reportlab")
     pytest.importorskip("pypdfium2")
     pytest.importorskip("qrcode")
-    pdf = scan.create_template("exam-test", "C 语言考后诊断测试", questions, "S001")
+    pdf = scan.create_template("exam-test", "C 语言程序设计示例卷", questions, "S001")
     return scan.render_upload(pdf, "template.pdf")[0]["png"]
 
 

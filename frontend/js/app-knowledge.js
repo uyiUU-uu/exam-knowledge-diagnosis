@@ -1,4 +1,4 @@
-/* Extracted classic script; see FRONTEND_FLOW_GUIDE.md for load order. */
+/* Script loading order is defined in frontend/index.html. */
         // ====== 总览 ======
         async function loadOverview() {
             const statsDiv = document.getElementById('overview-stats');

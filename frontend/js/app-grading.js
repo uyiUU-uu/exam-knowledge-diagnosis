@@ -1,4 +1,4 @@
-/* Extracted classic script; see FRONTEND_FLOW_GUIDE.md for load order. */
+/* Script loading order is defined in frontend/index.html. */
         // ====== 自动批改（新增） ======
         function esc(s) {
             return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {

@@ -2,7 +2,7 @@
 (() => {
     'use strict';
     const pages = {
-        overview: ['教学总览', '把批改、诊断与针对性辅导，连成一条清晰的教学主线。'],
+        overview: ['教学总览', '根据逐题作答定位薄弱知识点，查看先修关系，安排练习和复测。'],
         'exam-process': ['考试与批改', '导入试卷与学生作答，核对识别结果，再查看批改依据。'],
         'paper-check': ['答卷纠错', '上传已作答的试卷，检查对错，并对照原卷核对每道题的判断依据。'],
         'class-analysis': ['班级诊断', '先找到共性薄弱点，再选择需要针对性帮助的学生。'],
@@ -31,7 +31,7 @@
         const panel = document.getElementById(`section-${name}`);
         if (!panel || panel.querySelector('.workspace-intro')) continue;
         const intro = document.createElement('header');intro.className='workspace-intro';
-        const kicker=document.createElement('p');kicker.className='workspace-kicker';kicker.textContent='C LANGUAGE · LEARNING WORKSPACE';
+        const kicker=document.createElement('p');kicker.className='workspace-kicker';kicker.textContent='演示课程 · C 语言程序设计';
         const heading=document.createElement('h2');heading.className='workspace-title';heading.textContent=title;
         const summary=document.createElement('p');summary.className='workspace-description';summary.textContent=description;
         intro.append(kicker,heading,summary);panel.prepend(intro);
@@ -39,8 +39,6 @@
     function refresh() {
         let role='';try {role=localStorage.getItem('c_edu_role') || '';} catch (_) { /* Read-only visitor view. */ }
         document.body.dataset.workspaceRole=roleLabels[role] ? role : 'visitor';
-        const context=document.getElementById('workspace-context');
-        if(context)context.textContent=roleLabels[role] || '欢迎使用本系统';
         const label=document.getElementById('auth-label');if(label)label.textContent=roleLabels[role] || '未登录';
         const signedIn=Boolean(roleLabels[role]);
         const welcome=document.getElementById('section-overview')?.querySelector('.workspace-intro');

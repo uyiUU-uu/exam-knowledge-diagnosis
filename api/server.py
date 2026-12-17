@@ -136,7 +136,7 @@ def _init_app_state(app: FastAPI):
     app.state.diagnosis_data_dir = DIAGNOSIS_DATA_DIR
     bundle = active_bundle(DIAGNOSIS_DATA_DIR)
 
-    # 1. 构建C语言知识图谱
+    # 1. 恢复知识图谱，首次启动使用 C 语言课程示例
     kg = KnowledgeGraph()
     kg_state = str(bundle[0] / 'kg.json') if bundle else os.path.join(DIAGNOSIS_DATA_DIR, 'kg_state.json')
     if os.path.exists(kg_state) and kg.load_from_file(kg_state):
@@ -146,7 +146,7 @@ def _init_app_state(app: FastAPI):
             raise RuntimeError('已发布版本的知识图谱无效，拒绝覆盖该版本')
         kg.build_graph()
         kg.save_to_file(kg_state)
-        print(f"[启动] C语言知识图谱构建完成: {len(kg.nodes)}个知识点，已持久化")
+        print(f"[启动] C 语言示例知识图谱构建完成: {len(kg.nodes)}个知识点，已持久化")
 
     # 2. 初始化数据处理器
     data_processor = DataProcessor(num_kp=kg.max_id)
@@ -159,7 +159,7 @@ def _init_app_state(app: FastAPI):
     elif os.path.exists(data_csv):
         data_processor.load_from_csv(data_csv, kp_col='kp_ids')
         data_processor.source_type = 'synthetic'
-        print(f"[启动] 已加载C语言考试数据："
+        print(f"[启动] 已加载 C 语言课程演示数据："
               f"{len(data_processor.records)} 条记录，{len(data_processor.student_map)} 名学生")
     else:
         data_processor.generate_mock_data(

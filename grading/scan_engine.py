@@ -15,6 +15,8 @@ import re
 import threading
 import warnings
 
+from api import SOFTWARE_NAME, SOFTWARE_VERSION
+
 MAX_BYTES = 20 * 1024 * 1024
 MAX_PAGES = 20
 MAX_PIXELS = 25_000_000
@@ -225,7 +227,8 @@ def create_template(exam_id: str, name: str, questions: list, student_id: str = 
         if "STSong-Light" not in pdfmetrics.getRegisteredFontNames():
             pdfmetrics.registerFont(UnicodeCIDFont("STSong-Light"))
         pdf = canvas.Canvas(output, pagesize=(PAGE_W, PAGE_H))
-        pdf.setTitle(str(name or "C 语言考试"))
+        exam_title = str(name or "考试答题卷")
+        pdf.setTitle(exam_title)
         for page_index, entries in enumerate(pages):
             pdf.setFillColorRGB(0, 0, 0)
             for x, y in ((MARK, MARK), (PAGE_W - MARK, MARK),
@@ -238,7 +241,7 @@ def create_template(exam_id: str, name: str, questions: list, student_id: str = 
             pdf.drawImage(ImageReader(qr.convert("RGB")), PAGE_W - 134, PAGE_H - 128,
                           width=90, height=90)
             pdf.setFont("STSong-Light", 17)
-            for i, title_line in enumerate(_wrap(name or "C 语言考试", 380, 17)[:2]):
+            for i, title_line in enumerate(_wrap(exam_title, 380, 17)[:2]):
                 pdf.drawString(48, PAGE_H - 57 - 22 * i, title_line)
             pdf.setFont("STSong-Light", 10)
             pdf.drawString(48, PAGE_H - 106, f"学号：{student_id or '________________'}    姓名：____________")
@@ -277,7 +280,7 @@ def create_template(exam_id: str, name: str, questions: list, student_id: str = 
                             pdf.line(x0 + 8, PAGE_H - line_y, x1 - 8, PAGE_H - line_y)
             pdf.setFont("STSong-Light", 8)
             pdf.setFillColorRGB(.3, .35, .4)
-            pdf.drawCentredString(PAGE_W / 2, 33, f"第 {page_index + 1} / {len(pages)} 页  |  C 语言学习诊断系统")
+            pdf.drawCentredString(PAGE_W / 2, 33, f"第 {page_index + 1} / {len(pages)} 页  |  {SOFTWARE_NAME} {SOFTWARE_VERSION}")
             pdf.showPage()
         pdf.save()
     return output.getvalue()
